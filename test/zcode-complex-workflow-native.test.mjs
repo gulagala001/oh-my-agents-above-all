@@ -2,11 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { installedHost, textReply, toolReply, until } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, until, textOf } from './fixtures/installed-host.mjs';
 import { NUDGE_PROMPT } from '../lib/zcode-ask-protocol.mjs';
 import { verifyAskExchange } from '../src/presets/zcode/ask-receipt.mjs';
 
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const taskText = text => text.replace(/^Agent \S+ sent a message: /, '');
 const options = { safeEnvironment: true, sourceLinked: true, enabledPresets: ['zcode'], sessionSandboxMode: 'danger-full-access' };
 async function harness(t, reply) {

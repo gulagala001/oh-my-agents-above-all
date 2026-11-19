@@ -1,6 +1,5 @@
 import { sessionSchedule } from '../../host/native-schedule.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { symbols } from '@deepseek-ai/cordis';
 import { createUserMessage, boundContextSummary } from '@deepseek-ai/dsh-llm';
 import { startActivation } from '../../host/subagents.mjs';
 import { GROK_SCHEDULE_HISTORY_LIMIT, GROK_SCHEDULE_RECORD_LIMIT, GROK_SCHEDULE_PROMPT_BYTES } from '../../host/grok-schedule-records.mjs';

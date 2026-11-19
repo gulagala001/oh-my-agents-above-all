@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { installedHost, textReply, toolReply, until } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, until, textOf } from './fixtures/installed-host.mjs';
 
 const runFile = promisify(execFile);
 const enabled = process.env.OMAA_A2_ZCODE_DIRECTORY_NATIVE === '1';
 const digest = value => createHash('sha256').update(value).digest('hex');
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const toolsOf = request => request.tools?.map(tool => tool.function.name) ?? [];
 function resultOf(page, name) {
   const call = page.records.findLast(row => row.event?.type === 'tool/call' && row.event.data.name === name)?.event;

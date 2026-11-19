@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { installedHost, until, textReply, toolReply } from './fixtures/installed-host.mjs';
+import { installedHost, until, textReply, toolReply, textOf as text } from './fixtures/installed-host.mjs';
 import { products } from '../src/shared/products.mjs';
 
-const text = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const system = payload => payload.messages.filter(message => message.role === 'system').map(text).join('\n');
 const lastUser = payload => text(payload.messages.findLast(message => message.role === 'user'));
 const probe = (f, marker, from = 0) => f.requests.slice(from).filter(payload => payload.tools?.length && JSON.stringify(payload.messages).includes(marker));

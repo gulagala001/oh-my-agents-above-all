@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { symbols } from '@deepseek-ai/cordis';
 import { ScheduleService, decodeScheduleRecord } from '@deepseek-ai/dsh-schedule';
 import { scheduleOriginal, scheduleRecord, sessionScheduleRow } from './native-schedule.mjs';
 

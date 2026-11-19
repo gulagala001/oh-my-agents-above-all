@@ -10,7 +10,6 @@ import { installedHost, textReply, toolReply, until } from './fixtures/installed
 
 const enabled = process.env.OMAA_CHECKPOINT_PERMISSION_NATIVE === '1';
 const digest = value => createHash('sha256').update(value).digest('hex');
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const describeFile = async path => {
   const bytes = await readFile(path), info = await stat(path);
   return { bytes, hash: digest(bytes), mode: info.mode & 0o7777, size: bytes.length };

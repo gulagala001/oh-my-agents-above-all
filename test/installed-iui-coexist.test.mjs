@@ -6,9 +6,8 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { products } from '../src/shared/products.mjs';
-import { fixtureEnvironment, installedHost, packageEvidence, textReply, toolReply, until } from './fixtures/installed-host.mjs';
+import { fixtureEnvironment, installedHost, packageEvidence, textReply, toolReply, until, textOf } from './fixtures/installed-host.mjs';
 
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fields = [{ name: 'place', label: '地点', type: 'text', value: '初始', required: true }, { name: 'count', label: '数量', type: 'number', value: 0, min: 0, max: 10 }, { name: 'enabled', label: '启用', type: 'checkbox', value: false }];
 // Original IUI catalog positional contract: title, fields, children, submitText, message.

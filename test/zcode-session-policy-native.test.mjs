@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
-import { installedHost, textReply, toolReply } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, textOf } from './fixtures/installed-host.mjs';
 
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const authorizedSessionPolicy = process.env.OMAA_TEST_SAFE === '1' && process.env.OMAA_TEST_SOURCE_LINKED === '1'
   && process.env.OMAA_TEST_SESSION_SANDBOX_MODE === 'danger-full-access';
 test('authorized fixture changes only one session sandbox mode, retains ask and runs real Node PTC', { timeout: 60000, skip: !authorizedSessionPolicy }, async t => {

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { installedHost, textReply, toolReply, until } from './fixtures/installed-host.mjs';
-const text = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
+import { installedHost, textReply, toolReply, until, textOf as text } from './fixtures/installed-host.mjs';
 const result = (page, name) => {
   const call = page.records.findLast(row => row.event?.type === 'tool/call' && row.event.data.name === name)?.event;
   const value = page.records.findLast(row => row.event?.type === 'tool/result' && row.event.data.message?.toolCallId === call?.data.callId)?.event;

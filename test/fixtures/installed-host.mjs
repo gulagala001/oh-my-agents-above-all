@@ -54,6 +54,7 @@ export async function until(check, timeout = 20000) {
   while (Date.now() < end) { const value = await check(); if (value) return value; await delay(50); }
   throw new Error('Installed DSH fixture timed out');
 }
+export const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 export const textReply = content => ({ delta: { role: 'assistant', content }, finish_reason: 'stop' });
 export const toolReply = (name, args) => ({ delta: { role: 'assistant', tool_calls: [{ index: 0, id: crypto.randomUUID(), type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: 'tool_calls' });
 

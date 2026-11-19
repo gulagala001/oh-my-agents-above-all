@@ -4,8 +4,7 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from 'js-yaml';
-import { installedHost, toolReply, textReply, until } from './fixtures/installed-host.mjs';
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
+import { installedHost, toolReply, textReply, until, textOf } from './fixtures/installed-host.mjs';
 const results = page => page.records.filter(row => row.event?.type === 'tool/result').map(row => row.event.data.message);
 
 test('profile model and owned MCP grants survive native cold continuation without extra connections', { timeout: 120000 }, async t => {

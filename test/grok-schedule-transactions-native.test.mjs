@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installedHost, textReply, toolReply, until } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, until, textOf } from './fixtures/installed-host.mjs';
 import { grokUpdatedTarget } from '../src/host/grok-schedule-transaction.mjs';
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 
 test('Grok interval updates retain the source anchor and defer an already-due target', () => {
   const anchor = '2027-01-01T00:00:00.000Z', now = Date.parse(anchor) + 90_000;

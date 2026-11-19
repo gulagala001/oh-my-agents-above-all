@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installedHost, toolReply, textReply } from './fixtures/installed-host.mjs';
+import { installedHost, toolReply, textReply, textOf } from './fixtures/installed-host.mjs';
 import { launchChromium } from './fixtures/browser.mjs';
 
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 
 // Actual DSH/Cordis/FS/storage/HTTP/UI, scripted localhost model receipts only.
 // This deliberately never admits a PTC program: full execution acceptance is

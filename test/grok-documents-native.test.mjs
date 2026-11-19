@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { installedHost, textReply, toolReply, until } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, until, textOf } from './fixtures/installed-host.mjs';
 import { textPdf, textPptx, redBmp, pngIco } from './fixtures/grok-documents.mjs';
 
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 test('Grok documents deliver real converted text and images through native tools and survive cold recovery', { timeout: 150000 }, async t => {
   const f = await installedHost(t, { enabledPresets: ['grok'], safeEnvironment: true, sourceLinked: true });
   await f.install();

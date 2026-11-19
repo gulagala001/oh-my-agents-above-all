@@ -3,10 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { installedHost, textReply, toolReply, until } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, until, textOf } from './fixtures/installed-host.mjs';
 import { launchChromium } from './fixtures/browser.mjs';
 
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const evidenceRoot = resolve(process.env.OMAA_GROK_EVIDENCE_DIR || 'work/grok-native-core');
 const enabled = process.env.OMAA_TEST_SAFE === '1' && process.env.OMAA_TEST_SOURCE_LINKED === '1'
   && process.env.OMAA_TEST_SESSION_SANDBOX_MODE === undefined;

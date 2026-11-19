@@ -4,9 +4,8 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installedHost, textReply, toolReply, until } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, until, textOf } from './fixtures/installed-host.mjs';
 
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 async function harness(t, start) {
   const f = await installedHost(t, { safeEnvironment: true, sourceLinked: true, enabledPresets: ['zcode'], sessionSandboxMode: 'danger-full-access' });
   await f.install();

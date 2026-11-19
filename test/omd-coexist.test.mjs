@@ -6,14 +6,13 @@ import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { installedHost, textReply, toolReply } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, textOf } from './fixtures/installed-host.mjs';
 
 // Heavy native installation is deliberate opt-in. Never pack a source checkout
 // or infer installed compatibility from a package's declared peer range.
 const enabled = process.env.OMAA_COEXIST === '1';
 const run = promisify(execFile);
 const names = payload => new Set(payload.tools?.map(tool => tool.function.name));
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const system = payload => payload.messages.filter(message => message.role === 'system').map(textOf).join('\n');
 const hasMarker = (payload, marker) => payload.messages.some(message => message.role === 'user'
   && (typeof message.content === 'string' ? [message.content] : (message.content ?? []).map(part => part.text ?? '')).some(text => text.trim() === marker));

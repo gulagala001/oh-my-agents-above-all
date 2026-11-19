@@ -2,10 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { installedHost, textReply, toolReply } from './fixtures/installed-host.mjs';
+import { installedHost, textReply, toolReply, textOf } from './fixtures/installed-host.mjs';
 
 const enabled = process.env.OMAA_ZCODE_OFFLINE_INSTALL === '1' && process.env.OMAA_TEST_SESSION_SANDBOX_MODE === 'danger-full-access';
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 test('native offline plugin installation loads the exact owned package and real ZCode tools', { timeout: 150000, skip: !enabled }, async t => {
   const evidenceDir = resolve(process.env.OMAA_PACKAGE_INSTALL_EVIDENCE_DIR);
   await mkdir(evidenceDir, { recursive: true });

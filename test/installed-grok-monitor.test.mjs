@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { installedHost, until, textReply, toolReply } from './fixtures/installed-host.mjs';
+import { installedHost, until, textReply, toolReply, textOf as text } from './fixtures/installed-host.mjs';
 
-const text = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const toolValue = (payload, name) => {
   const ids = new Set(payload.messages.flatMap(message => message.tool_calls ?? []).filter(call => call.function?.name === name).map(call => call.id));
   const message = payload.messages.findLast(message => message.role === 'tool' && (message.name === name || ids.has(message.tool_call_id)));

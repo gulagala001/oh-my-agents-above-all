@@ -5,14 +5,13 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { installedHost, fixtureEnvironment, until, textReply, toolReply } from './fixtures/installed-host.mjs';
+import { installedHost, fixtureEnvironment, until, textReply, toolReply, textOf } from './fixtures/installed-host.mjs';
 import { products } from '../src/shared/products.mjs';
 
 // Run each actual SDK with explicit packed artifacts and the public-only store.
 // Default npm test does not perform this heavyweight native installation matrix.
 const enabled = process.env.OMAA_WORKFLOW_AVAILABILITY === '1';
 const runFile = promisify(execFile);
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const userText = payload => payload.messages.filter(row => row.role === 'user').map(textOf).join('\n');
 function configuration(omd = false) {
   for (const name of ['OMAA_TEST_HOST_CLI', 'OMAA_TEST_HOST_VERSION', 'OMAA_TEST_HOST_PACKAGE', 'OMAA_TEST_PUBLIC_STORE', ...omd ? ['OMAA_TEST_OMD_PACKAGE'] : []]) assert(process.env[name], name + ' is required');

@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { installedHost, until, textReply, toolReply } from './fixtures/installed-host.mjs';
+import { installedHost, until, textReply, toolReply, textOf as text } from './fixtures/installed-host.mjs';
 
-const text = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const system = payload => payload.messages.filter(message => message.role === 'system').map(text).join('\n');
 const user = payload => payload.messages.filter(message => message.role === 'user').map(text).join('\n');
 const lastUser = payload => text(payload.messages.findLast(message => message.role === 'user'));

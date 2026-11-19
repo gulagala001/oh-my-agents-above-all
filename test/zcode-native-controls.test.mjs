@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { installedHost, toolReply, textReply, until } from './fixtures/installed-host.mjs';
+import { installedHost, toolReply, textReply, until, textOf } from './fixtures/installed-host.mjs';
 
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
 const authorizedSessionPolicy = process.env.OMAA_TEST_SAFE === '1' && process.env.OMAA_TEST_SOURCE_LINKED === '1'
   && process.env.OMAA_TEST_SESSION_SANDBOX_MODE === 'danger-full-access';
 async function fixture(t, childReply) {

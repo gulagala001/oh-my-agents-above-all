@@ -6,7 +6,6 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { installedHost, textReply, toolReply } from './fixtures/installed-host.mjs';
 const exec = promisify(execFile);
-const valueText = message => (message?.content ?? []).filter(p => p.type === 'text').map(p => p.text).join('\n');
 
 test('installed ZCode uses a real workflow child and cold native session context; Git reads stay confined', { timeout: 90000 }, async t => {
   const f = await installedHost(t); await f.install(); await f.boot();

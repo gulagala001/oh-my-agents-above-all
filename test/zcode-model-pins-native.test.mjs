@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { installedHost, toolReply, textReply } from './fixtures/installed-host.mjs';
-const textOf = message => typeof message?.content === 'string' ? message.content : (message?.content ?? []).map(part => part.text ?? '').join('\n');
+import { installedHost, toolReply, textReply, textOf } from './fixtures/installed-host.mjs';
 
 test('workflow amendment retains the native Actor model after restart and honors explicit run and Actor choices', { timeout: 90000 }, async t => {
   const f = await installedHost(t, { safeEnvironment: true, sourceLinked: true, enabledPresets: ['zcode'], sessionSandboxMode: 'danger-full-access' });
