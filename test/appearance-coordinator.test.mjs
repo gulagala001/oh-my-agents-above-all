@@ -57,11 +57,14 @@ test('same theme across sessions keeps one renderer; unload restores fallback', 
   omaa(); assert.equal(broker.getSnapshot().owner, 'omd');
 });
 
-test('duplicate providers and incompatible protocol versions reject instead of competing', () => {
+test('duplicate providers cannot compete and a newer working coordinator retains ownership', () => {
   const surface = {}, broker = appearanceCoordinator(surface);
   broker.register({ id: 'omd', select: () => null, mount: () => () => {} });
   assert.throws(() => broker.register({ id: 'omd', select: () => null, mount: () => () => {} }), /already registered/);
-  assert.throws(() => appearanceCoordinator({ [Symbol.for('omd.omaa.appearance.v1')]: { version: 2 } }), /Incompatible/);
+  const newer = { ...broker, version: 2 };
+  const shared = appearanceCoordinator({ [Symbol.for('omd.omaa.appearance.v1')]: newer });
+  assert.equal(shared, newer);
+  assert.equal(shared.hasProvider('omd'), true);
 });
 
 test('a failed release or partial mount fences every provider until the exact owner retires', () => {
