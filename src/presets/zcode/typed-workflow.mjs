@@ -210,7 +210,14 @@ export function apply(ctx) {
     const concurrency = createAskConcurrency(signal, options.maxConcurrency);
     const ready = Promise.withResolvers(); ready.promise.catch(() => {});
     const record = { parent, control, concurrency }; let fatalError, journal;
-    const fatal = error => { if (!fatalError) { fatalError = error; control.abort(error); } };
+    let uncertainAfterUserStop = false;
+    const fatal = error => {
+      if (fatalError) return;
+      // A cancelled command can leave external effects unknown. Keep that
+      // evidence and its replay barrier while reporting who stopped the run.
+      uncertainAfterUserStop = signal.aborted && record.stopReason === 'user' && error?.code === 'uncertain_effect';
+      fatalError = error; control.abort(error);
+    };
     const check = () => {
       if (fatalError) throw fatalError;
       signal.throwIfAborted();
@@ -350,7 +357,7 @@ export function apply(ctx) {
     };
     const result = (async () => {
       let outcome, began = false;
-      const errorValue = (error, kind = signal.aborted && !fatalError ? 'abort' : 'exception') => ({ kind, name: error?.name ?? 'Error',
+      const errorValue = (error, kind = signal.aborted && (!fatalError || uncertainAfterUserStop) ? 'abort' : 'exception') => ({ kind, name: error?.name ?? 'Error',
         message: error?.message ?? String(error), ...(typeof error?.code === 'string' ? { code: error.code } : {}) });
       const cleanupFailures = [];
       const cleanupFailed = (stage, error) => {

@@ -1,3 +1,31 @@
+# Oh My Agents Above All 0.17.19 · DSH 0.2.2-rc.3
+
+[中文](#zh-01719) · [English](#en-01719)
+
+<a id="zh-01719"></a>
+
+## 中文
+
+### 问题修复
+
+- 在工作台停止执行外部命令的工作流时，显示已停止，并保留可能已产生外部影响的提示。
+
+<a id="en-01719"></a>
+
+## English
+
+### Bug fixes
+
+- Stopping a workflow from its panel now shows the stopped state and keeps the warning when an external command may already have had effects.
+
+## 安装 / Installation
+
+DSH **0.2.2-rc.3** · Node.js **24.9.0+**
+
+[固定安装包 / Install package](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.3.omaa.0.17.19/oh-my-agents-above-all-0.2.2-rc.3.omaa.0.17.19.tgz) · [安装指南 / Installation guide](https://github.com/gulagala001/oh-my-agents-above-all/blob/main/docs/install.md) · [SHA256SUMS](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.3.omaa.0.17.19/SHA256SUMS)
+
+---
+
 # Oh My Agents Above All 0.17.18 · DSH 0.2.2-rc.3
 
 [中文](#zh-01718) · [English](#en-01718)

@@ -207,6 +207,7 @@ await Promise.all([...asks,proc]); return {first,fact};`;
   assert.equal(stop.status(), 202); assert.deepEqual([acknowledgement.sessionId, acknowledgement.runId, acknowledgement.requested], [sessionId, successor.value.runId, true]);
   finalDetail = await until(async () => { const value = await detail(successor.value.runId); return value.status !== 'running' && value; });
   assert.equal(finalDetail.status, 'killed'); assert.equal(finalDetail.error.kind, 'abort');
+  if (finalDetail.error.code === 'uncertain_effect') assert.match(finalDetail.error.message, /cancel|interrupt|outcome/i);
   await until(() => !alive(childPid), 5000); releaseHeld();
   await until(async () => await panel.locator('.omaa-zcode-status').getAttribute('data-status') === 'killed');
   assert.equal(await panel.getByRole('button', { name: '停止运行', exact: true }).count(), 0);
