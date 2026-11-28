@@ -43,8 +43,12 @@ test('saved ZCode definition writes and runs via the native tools, survives rest
     return textReply('The existing native workflow returned the default argument.');
   });
   result = await f.prompt(session.sessionId, 'Run the saved echo-value workflow by name.');
-  assert.match(toolText(result), /\\"value\\": 7|value.*7/);
-  assert(result.records.some(row => row.event?.type === 'tool-workflow/run-end'), 'the existing native workflow engine must settle: ' + JSON.stringify(result.records.filter(row => row.event?.type === 'tool/call' || row.event?.type === 'tool/result' || row.event?.type.startsWith('tool-workflow/'))));
+  const run = result.records.findLast(row => row.event?.type === 'tool/call' && row.event.data.name === 'run_saved_workflow').event;
+  const receipt = result.records.find(row => row.event?.type === 'tool/result' && row.event.data.message?.toolCallId === run.data.callId).event.data.message;
+  assert.equal(receipt.isError, false);
+  const completed = JSON.parse(receipt.content[0].text).result;
+  assert.equal(completed.kind, 'foreground'); assert.match(completed.runId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(completed.result, { value: 7, type: 'number' });
   phase = 0;
   f.replyWith(payload => payload.tools?.length && phase++ === 0 ? toolReply('run_saved_workflow', { name: 'echo-value', args: { value: 'wrong', extra: 1 } }) : textReply('Correct the invalid arguments.'));
   result = await f.prompt(session.sessionId, 'Use the workflow with these deliberately invalid arguments.'); assert.match(toolText(result), /unknown argument.*extra/); assert.match(toolText(result), /expected a finite number/);

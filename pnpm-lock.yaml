@@ -37,6 +37,9 @@ importers:
 
   .:
     dependencies:
+      '@deepseek-ai/libreoffice-kit':
+        specifier: 0.2.3
+        version: 0.2.3
       '@deepseek-ai/cordis':
         specifier: link:../.local/dsh-sdk-38a6a5c9/vendor/cordis
         version: link:../.local/dsh-sdk-38a6a5c9/vendor/cordis
@@ -158,9 +161,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: link:../.local/dsh-sdk-38a6a5c9/packages/client/ui-slots
         version: link:../.local/dsh-sdk-38a6a5c9/packages/client/ui-slots
-      '@deepseek-ai/libreoffice-kit':
-        specifier: 0.2.3
-        version: 0.2.3
       '@deepseek-ai/schemastery':
         specifier: link:../.local/dsh-sdk-38a6a5c9/vendor/schemastery
         version: link:../.local/dsh-sdk-38a6a5c9/vendor/schemastery

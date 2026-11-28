@@ -1,4 +1,4 @@
-import { actorPersona } from '../../host/subagents.mjs';
+import { ownsReservedChild, actorPersona } from '../../host/subagents.mjs';
 import { createHash } from 'node:crypto';
 import { symbols } from '@deepseek-ai/cordis';
 import { scopeOf } from '@deepseek-ai/dsh-scope';
@@ -162,7 +162,7 @@ export function installZCodeProfilePermissions(ctx) {
       if (reservations.get(agent.id) !== reservation || descriptor.provider !== reservation.provider
         || actorPersona(agent.session.snapshotEvents(agent.session.inheritedEventCount)) === undefined || sha(actorPersona(agent.session.snapshotEvents(agent.session.inheritedEventCount))) !== reservation.personaSha256
         || agent.session.header.parentSession !== reservation.parent.id || agent.session.header.cwd !== reservation.workspace
-        || !ctx.get('agents')?.isOwnedBy(agent.id, reservation.parent))
+        || !ownsReservedChild(ctx, agent, reservation.parent, source))
         throw Error('The native plan child does not match its exact launch reservation.');
     };
     check();

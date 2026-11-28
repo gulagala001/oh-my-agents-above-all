@@ -7,7 +7,7 @@ import { createScope, scopeOf, scopeParentOf } from '@deepseek-ai/dsh-scope';
 import SkillRegistry from '@deepseek-ai/dsh-skill';
 import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session';
 import { entryListSchema } from '@deepseek-ai/cordis-plugin-include';
-import { actorPersona } from '../../host/subagents.mjs';
+import { ownsReservedChild, actorPersona } from '../../host/subagents.mjs';
 import { load } from 'js-yaml';
 import { z } from 'zod';
 import { expandProjectSkillDirectory, parseProjectSkill } from './project-skill-parser.mjs';
@@ -575,7 +575,7 @@ export function installZCodeProfileSkills(ctx) {
         || agent.session.header.parentSession !== reserved.parent.id || agent.session.header.cwd !== reserved.workspace
         || descriptor.provider !== reserved.provider || sha(proof.persona) !== reserved.personaSha256
         || descriptor.label !== 'ZCode Profile · ' + reserved.profileName.slice(0, 160)
-        || !ctx.get('agents').isOwnedBy(agent.id, reserved.parent)) throw Error('The restricted child does not match its exact live launch reservation.');
+        || !ownsReservedChild(ctx, agent, reserved.parent, source)) throw Error('The restricted child does not match its exact live launch reservation.');
     };
     validate();
     if (proof.own.some(event => ['turn/start', 'request/header', PROFILE_SKILL_ADMISSION].includes(event.type)))

@@ -384,7 +384,7 @@ export function createActors({ ctx, parent, sites, askSpecs, signal, progress, r
             pending.carriedContext = seed?.allowAborted === true;
             const agentOptions = typeof reference.persona === 'object' && reference.persona?.model !== undefined
               ? modelBindings.get(reference.persona.model) : subagentModel?.options ?? (seed ? actor.replayNativeAgentOptions ?? actor.imported?.candidate.nativeAgentOptions : undefined);
-            const detach = seed && continuity.attach(actor.childId, { sessionId: seed.sourceSessionId, eventCount: seed.messageCount, persona,
+            const detach = seed && continuity.attach(actor.childId, { sessionId: seed.sourceSessionId, eventCount: seed.messageCount, persona, agentOptions,
               ...(seed.allowAborted ? { allowAborted: true, messageId: seed.messageId, continuations: seed.continuations, completedEventCounts: seed.completedEventCounts,
                 completedFallbackCount: seed.completedFallbackCount, isCarryOpen: seed.isCarryOpen } : {}) });
             let receipt;
@@ -456,7 +456,7 @@ export function createActors({ ctx, parent, sites, askSpecs, signal, progress, r
             || pending.deliveryAttempted && !(Object.hasOwn(pending, 'nativeTaskError') && error === pending.nativeTaskError));
           const failure = completedContextCommitted
             ? Object.assign(Error(completedDeliveryMessage, { cause: error }), { code: 'uncertain_effect' }) : uncertain
-            ? Object.assign(Error('Native Actor delivery or execution has no authoritative outcome; establish its actual outcome before continuation.'),
+            ? Object.assign(Error('Native Actor delivery or execution has no authoritative outcome; establish its actual outcome before continuation. ' + (error?.message ?? '')),
               { code: 'uncertain_effect', cause: error }) : error;
           primaryFailure = failure; hasPrimaryFailure = true;
           if (uncertain || completedContextCommitted) {

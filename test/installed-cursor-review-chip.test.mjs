@@ -98,7 +98,7 @@ test('installed Cursor composer entry opens native turn review, hides during run
   t.after(async () => { try { if (t.passed === false && !page.isClosed()) { await page.screenshot({ path: join(evidenceDir, 'failure.png') }); t.diagnostic((await page.locator('body').innerText()).slice(-5000)); } } finally { await browser.close(); } });
   await page.goto(f.origin); await page.getByRole('button', { name: /^(Continue|继续)$/ }).click();
   await page.getByText('Chip Cursor edited', { exact: true }).first().click();
-  const chip = page.locator('.omaa-composer-chips .omaa-checkpoint-review-chip');
+  const chip = page.getByRole('button', { name: /^回合 \d+ 改动/ });
   const label = `回合 ${checkpoint.turn} 改动 · 2 个文件`;
   await page.getByRole('button', { name: label, exact: true }).waitFor();
   assert.equal(await page.getByRole('region', { name: 'Cursor 文件检查点' }).count(), 0, 'input entry works before opening settings');

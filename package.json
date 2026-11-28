@@ -1,6 +1,6 @@
 {
   "name": "oh-my-agents-above-all",
-  "version": "0.2.2-rc.3.omaa.0.17.17",
+  "version": "0.2.2-rc.3.omaa.0.17.18",
   "private": true,
   "type": "module",
   "description": "在 DSH 里用上 Codex、Grok Build、Cursor、Pi 和 ZCode 的工作方式，模型还是你自己的。",
@@ -66,8 +66,7 @@
     "react-dom": "18.3.1",
     "tailwindcss": "4.2.2",
     "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.3",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.3",
-    "@deepseek-ai/libreoffice-kit": "0.2.3"
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.3"
   },
   "main": "src/index.mjs",
   "exports": {
@@ -100,6 +99,7 @@
     "./grok-monitor-shell": "./src/presets/grok/monitor-shell.mjs"
   },
   "dependencies": {
+    "@deepseek-ai/libreoffice-kit": "0.2.3",
     "@sinclair/typebox": "0.34.41",
     "clsx": "2.1.1",
     "iconv-lite": "0.7.2",
@@ -138,8 +138,7 @@
     "@deepseek-ai/dsh-tool-fs-search": "0.2.2-rc.3",
     "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.3",
     "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.3",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.3",
-    "@deepseek-ai/libreoffice-kit": "0.2.3"
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.3"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {

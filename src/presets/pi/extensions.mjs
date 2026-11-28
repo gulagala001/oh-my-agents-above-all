@@ -915,7 +915,7 @@ export function apply(ctx) {
         }
       }
     }
-    frame = resources.frame(context.agent, assembly, visible(context.agent, state, context.toolSet));
+    frame = resources.frame(context.agent, assembly, visible(context.agent, state));
     if (state.runOptions) state.runOptions = { ...state.runOptions, selectedTools: frame.options.selectedTools,
       toolSnippets: applyCatalogEdits(frame.options.toolSnippets, state.runCatalogEdits?.snippets),
       toolGuidelines: applyCatalogEdits(frame.options.toolGuidelines, state.runCatalogEdits?.guidelines) };
@@ -924,7 +924,7 @@ export function apply(ctx) {
       await beginTurn(context.agent, state, state.nativeTurn, state.nativeNextStep, context.signal);
       // Startup callbacks can change the active registry before the first
       // request: rebuild from the host's current schemas and catalog.
-      frame = resources.frame(context.agent, assembly, visible(context.agent, state, context.toolSet));
+      frame = resources.frame(context.agent, assembly, visible(context.agent, state));
       if (state.runOptions) state.runOptions = { ...state.runOptions, selectedTools: frame.options.selectedTools,
         toolSnippets: applyCatalogEdits(frame.options.toolSnippets, state.runCatalogEdits?.snippets),
         toolGuidelines: applyCatalogEdits(frame.options.toolGuidelines, state.runCatalogEdits?.guidelines) };
@@ -938,8 +938,9 @@ export function apply(ctx) {
       ? { ...message, source: { ...message.source, pi: { ...message.source.pi, runPrompt: { force } } } } : message);
     state.pendingForce = force;
     state.prompt = sections.map(section => section.text).filter(Boolean).join('\n\n');
+    const frozenNames = new Set(ctx.tools.schemas(context.agent, context.toolSet).map(tool => tool.name));
     state.changedStepTools = new Set([...state.toolRegistrations]
-      .filter(([name, registration]) => originalTools.get(name) !== registration).map(([name]) => name));
+      .filter(([name, registration]) => originalTools.get(name) !== registration || !frozenNames.has(name)).map(([name]) => name));
     if (!state.changedStepTools.size) state.preparedTools = await prepareLoadout(context.agent, state, context.signal, context.toolSet);
     return { ...assembly, sections: sections.map((section, order) => ({ ...section, order, interpolate: false })) };
   }, { prepend: true });

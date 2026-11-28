@@ -56,6 +56,20 @@ export async function requestToPi(request, { piContent, argumentsFor, signal }) 
     matches.push(native); originals.set(key, matches);
     messages.push(message);
   }
+  // The host can narrow the current step independently of the persisted
+  // registry, including during before_agent_start. Project that last delta
+  // explicitly so replay cannot bring a retired tool back into the loadout.
+  const historical = new Map();
+  for (const message of messages) {
+    for (const tool of message.toolsRemoved ?? []) historical.delete(tool.name);
+    for (const tool of message.toolsAdded ?? []) historical.set(tool.name, tool);
+  }
+  const active = new Map(request.tools.map(tool => [tool.name, tool]));
+  const toolsRemoved = [...historical.keys()].filter(name => !active.has(name)).map(name => ({ name }));
+  const toolsAdded = request.tools.filter(tool => !isDeepStrictEqual(tool, historical.get(tool.name)));
+  if (toolsRemoved.length || toolsAdded.length) {
+    messages.push({ role: 'system', content: '', timestamp: 0, toolsRemoved, toolsAdded: copy(toolsAdded) });
+  }
   return { messages, originals, parts };
 }
 

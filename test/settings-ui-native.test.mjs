@@ -29,6 +29,14 @@ test('OMAA details use host controls, fit both settings and sidebars, and retain
   };
   t.after(async () => { if (t.passed === false && !page.isClosed()) { await capture('failure'); t.diagnostic((await page.locator('body').innerText()).slice(-5000)); t.diagnostic(JSON.stringify(errors)); } await browser.close(); });
   const fit = async locator => {
+    // Opening and resizing the native sidebar animates its width. Check the
+    // fitted controls after the finite layout animations on their ancestors.
+    await locator.evaluate(async root => {
+      for (let element = root; element; element = element.parentElement) {
+        const animations = element.getAnimations().filter(a => a.effect?.getComputedTiming().endTime < Infinity);
+        await Promise.allSettled(animations.map(a => a.finished));
+      }
+    });
     const result = await locator.evaluate(root => ({ width: root.clientWidth, scroll: root.scrollWidth,
       fields: [...root.querySelectorAll('input:not([type=checkbox]),textarea,select')].map(node => ({
         label: node.getAttribute('aria-label'), width: node.getBoundingClientRect().width,

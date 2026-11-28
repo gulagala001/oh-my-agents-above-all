@@ -61,6 +61,8 @@ test('installed web keeps native conversation and switches five session themes a
     if (product.id === 'cursor') {
       const files = page.getByRole('region', { name: 'Cursor 文件检查点' });
       await files.getByRole('button', {name:'恢复文件',exact:true}).click();
+      assert.equal(await f.readWorkspace('browser-restore.txt'), 'Cursor checkpoint browser verification');
+      await files.getByRole('group', { name: '确认恢复检查点' }).getByRole('button', { name: '确认恢复', exact: true }).click();
       await files.getByRole('status').filter({hasText:'已恢复 1 个文件'}).waitFor();
       await assert.rejects(readFile(join(f.workspace, 'browser-restore.txt')), { code:'ENOENT' });
     }

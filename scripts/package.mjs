@@ -69,7 +69,7 @@ try {
   }));
   const filename = packed[0].filename;
   const tarball = join(dist, filename);
-  execFileSync(process.execPath, [join(root, 'scripts/public-files.mjs'), '--archive', tarball], { stdio: 'inherit' });
+  execFileSync(process.execPath, [join(root, 'scripts/public-files.mjs'), '--archive', tarball], { stdio: ['ignore', 2, 2] });
   const sha256 = createHash('sha256').update(await readFile(tarball)).digest('hex');
   await writeFile(`${tarball}.sha256`, `${sha256}  ${filename}\n`);
   const metadata = {

@@ -31,6 +31,7 @@ return {first, second, observed};`;
   f.replyWith(async request => {
     const names = request.tools?.map(row => row.function.name) ?? [];
     const material = request.messages.map(textOf).join('\n');
+    if (stage === 'cold' && request.messages.some(row => row.role === 'user' && textOf(row).includes('COLD_PREFIX: recall the fact.'))) return textReply(material.includes('CACHE_FIRST_FACT') ? 'COLD_PREFIX_RETAINED' : 'BAD_COLD_PREFIX');
     if (names.includes('submit_result')) {
       const input = request.messages.filter(row => row.role === 'user').map(textOf).findLast(text => /FIRST_NATIVE_TASK|POISON_PRIOR_SUFFIX|NEW_NATIVE_TASK|AFTER_FAILURE_SUCCESS|INTENTIONAL_NO_SUBMIT|CONCURRENCY_HOLD/.test(text));
       if (input?.includes('CONCURRENCY_HOLD')) { startedAsks++; await held; return toolReply('submit_result', { value: { value: 'DONE', round: 5 } }); }

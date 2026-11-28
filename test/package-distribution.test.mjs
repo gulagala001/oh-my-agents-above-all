@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hostManifest, omdBuildMode, reviewedPatchBytes, emptyPatchSha256 } from '../scripts/host-manifest.mjs';
-import { LOADER_RANGE, validationHosts as currentValidationHosts, alignedVersion, splitReleaseVersion } from '../src/host/compatibility.mjs';
+import { validationHosts as currentValidationHosts, alignedVersion, splitReleaseVersion } from '../src/host/compatibility.mjs';
 
 // These synthetic archive fixtures describe an older, complete release. A
 // pending SDK build has no paired OMD baseline and is not a tagged release.
 const HOST_RANGE = '>=0.2.0-rc.2 <=0.2.1-alpha.1';
+const LOADER_RANGE = '>=1.0.5 <=1.0.6-alpha.1';
 const validationHosts = currentValidationHosts.filter(row => !row.validationPending);
 
 const run = promisify(execFile), repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,12 +24,12 @@ const command = (cwd, script, args = [], env = process.env) => run(process.execP
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'omaa-distribution-')); t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts')); await mkdir(join(root, 'src/host'), { recursive: true });
-  for (const script of ['package.mjs', 'release-assets.mjs', 'verify-release.mjs', 'package-omd-compat.mjs', 'npm-runner.mjs', 'host-manifest.mjs']) await cp(join(repo, 'scripts', script), join(root, 'scripts', script));
+  for (const script of ['package.mjs', 'release-assets.mjs', 'verify-release.mjs', 'package-omd-compat.mjs', 'npm-runner.mjs', 'host-manifest.mjs', 'public-files.mjs']) await cp(join(repo, 'scripts', script), join(root, 'scripts', script));
   for (const name of ['compatibility.mjs', 'compatibility.json']) await cp(join(repo, 'src/host', name), join(root, 'src/host', name));
   await save(join(root, 'src/host/compatibility.json'), { hostRange: HOST_RANGE, loaderRange: LOADER_RANGE, validationHosts });
   await symlink(join(repo, 'node_modules'), join(root, 'node_modules'), 'dir');
-  for (const directory of ['lib', 'docs']) { await mkdir(join(root, directory)); await writeFile(join(root, directory, 'placeholder.txt'), 'distribution fixture\n'); }
-  for (const name of ['README.md', 'cordis.patch.yml', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'NOTICE', 'LICENSING.md']) await writeFile(join(root, name), 'distribution fixture\n');
+  for (const directory of ['lib', 'docs', 'assets']) { await mkdir(join(root, directory)); await writeFile(join(root, directory, 'placeholder.txt'), 'distribution fixture\n'); }
+  for (const name of ['README.md', 'README_EN.md', 'CHANGELOG.md', 'cordis.patch.yml', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'NOTICE', 'LICENSING.md']) await writeFile(join(root, name), 'distribution fixture\n');
   await writeFile(join(root, 'src/AGENTS.md'), 'local only');
   const source = await json(join(repo, 'package.json'));
   source.version = alignedVersion(validationHosts.at(-1).version, 'omaa', '0.13.1');
@@ -96,7 +97,8 @@ async function releaseFixture(t, { taggedPolicy = true, stableSource = true, leg
         if (name.startsWith('@deepseek-ai/dsh-') || name === '@deepseek-ai/dsh') manifest.peerDependencies[name] = row.version;
         if (name === '@deepseek-ai/cordis-plugin-loader') manifest.peerDependencies[name] = row.loaderVersion;
       }
-      if (legacyFiles) manifest.files = [...source.files];
+      manifest.engines.dsh = row.version;
+      manifest.files = [...source.files];
       metadata = await archive(root, metadata, manifest);
     }
     assets.push(metadata);
@@ -131,7 +133,7 @@ test('representative distributions retain exact SDKs and shared peer range', asy
     const result = JSON.parse((await command(root, 'package.mjs', ['--host-version', row.version])).stdout);
     const manifest = JSON.parse((await run('tar', ['-xOf', result.tarball, 'package/package.json'])).stdout);
     assert.equal(manifest.version, alignedVersion(row.version, 'omaa', '0.13.1'));
-    assert.deepEqual(manifest.files, ['src', 'lib', 'docs', 'README.md', 'cordis.patch.yml', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'NOTICE', 'LICENSING.md']);
+    assert.deepEqual(manifest.files, ['src', 'lib', 'docs', 'README.md', 'README_EN.md', 'cordis.patch.yml', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'NOTICE', 'LICENSING.md', 'assets', 'scripts/public-files.mjs', 'CHANGELOG.md']);
     assert.equal(manifest.devDependencies['@deepseek-ai/dsh'], row.version);
     assert.equal(manifest.devDependencies['@deepseek-ai/cordis-plugin-loader'], row.loaderVersion);
     assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-llm'], HOST_RANGE);
@@ -187,7 +189,7 @@ test('old release verification derives representatives from that tag instead of 
 test('unpublished candidate verification binds full committed payload without remote calls or a release tag', async t => {
   const { root, source, assets } = await releaseFixture(t, { integrated: true });
   await run('git', ['init', '-q', root]);
-  await run('git', ['-C', root, 'add', 'package.json', 'src', 'lib', 'docs', 'README.md', 'cordis.patch.yml', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'NOTICE', 'LICENSING.md', 'compat']);
+  await run('git', ['-C', root, 'add', 'package.json', 'src', 'lib', 'docs', 'README.md', 'cordis.patch.yml', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'NOTICE', 'LICENSING.md', 'compat', 'assets', 'scripts/public-files.mjs', 'README_EN.md', 'CHANGELOG.md']);
   await run('git', ['-C', root, '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Distribution Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'unpublished source fixture']);
   const commit = (await run('git', ['-C', root, 'rev-parse', 'HEAD'])).stdout.trim();
   const args = ['--source-commit', commit, '--assets', join(root, 'dist')];

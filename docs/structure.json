@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "published": "0.2.2-rc.3.omaa.0.17.17",
+  "published": "0.2.2-rc.3.omaa.0.17.18",
   "repository": {
     "slug": "gulagala001/oh-my-agents-above-all",
     "description": "在 DSH 里用上 Codex、Grok Build、Cursor、Pi 和 ZCode 的工作方式，模型还是你自己的。 Codex, Grok Build, Cursor, Pi and ZCode presets for DeepSeek Harness, running on your own models.",
@@ -142,13 +142,13 @@
     {
       "path": "README.md",
       "rule": "version",
-      "text": "v0.2.2-rc.5.omaa.0.17.17/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.17.tgz",
+      "text": "v0.2.2-rc.5.omaa.0.17.18/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.18.tgz",
       "reason": "同一产品版本为 DSH 0.2.2-rc.5 提供单独发布的固定安装包。"
     },
     {
       "path": "README.md",
       "rule": "version",
-      "text": "v0.2.2-rc.5.omaa.0.17.17/SHA256SUMS",
+      "text": "v0.2.2-rc.5.omaa.0.17.18/SHA256SUMS",
       "reason": "rc.5 的独立安装包使用该次发行的校验和。"
     },
     {
@@ -160,13 +160,13 @@
     {
       "path": "README_EN.md",
       "rule": "version",
-      "text": "v0.2.2-rc.5.omaa.0.17.17/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.17.tgz",
+      "text": "v0.2.2-rc.5.omaa.0.17.18/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.18.tgz",
       "reason": "同一产品版本为 DSH 0.2.2-rc.5 提供单独发布的固定安装包。"
     },
     {
       "path": "README_EN.md",
       "rule": "version",
-      "text": "v0.2.2-rc.5.omaa.0.17.17/SHA256SUMS",
+      "text": "v0.2.2-rc.5.omaa.0.17.18/SHA256SUMS",
       "reason": "rc.5 的独立安装包使用该次发行的校验和。"
     },
     {
@@ -178,13 +178,13 @@
     {
       "path": "docs/install.md",
       "rule": "version",
-      "text": "v0.2.2-rc.5.omaa.0.17.17/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.17.tgz",
+      "text": "v0.2.2-rc.5.omaa.0.17.18/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.18.tgz",
       "reason": "同一产品版本为 DSH 0.2.2-rc.5 提供单独发布的固定安装包。"
     },
     {
       "path": "docs/install.md",
       "rule": "version",
-      "text": "v0.2.2-rc.5.omaa.0.17.17/SHA256SUMS",
+      "text": "v0.2.2-rc.5.omaa.0.17.18/SHA256SUMS",
       "reason": "rc.5 的独立安装包使用该次发行的校验和。"
     },
     {
@@ -196,13 +196,13 @@
     {
       "path": "docs/install_EN.md",
       "rule": "version",
-      "text": "v0.2.2-rc.5.omaa.0.17.17/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.17.tgz",
+      "text": "v0.2.2-rc.5.omaa.0.17.18/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.18.tgz",
       "reason": "同一产品版本为 DSH 0.2.2-rc.5 提供单独发布的固定安装包。"
     },
     {
       "path": "docs/install_EN.md",
       "rule": "version",
-      "text": "v0.2.2-rc.5.omaa.0.17.17/SHA256SUMS",
+      "text": "v0.2.2-rc.5.omaa.0.17.18/SHA256SUMS",
       "reason": "rc.5 的独立安装包使用该次发行的校验和。"
     },
     {

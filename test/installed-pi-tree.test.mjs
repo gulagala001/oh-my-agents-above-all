@@ -134,9 +134,9 @@ export default function(pi){
   request = f.requests.filter(r => r.tools?.length).at(-1); assert(!JSON.stringify(request.messages).includes('INPUT_B'));
   const compactReply = page.waitForResponse(response => response.url().includes('/omaa/api/pi-branches') && response.request().method() === 'POST');
   await panel.getByRole('button', { name: '压缩当前分支', exact: true }).click();
-  const compactResponse = await compactReply.catch(async error => { t.diagnostic((await panel.innerText()).slice(-1800)); await page.screenshot({ path: new URL('../ui-failure.png', import.meta.url).pathname.replace('/worktree/ui-failure.png', '/ui-failure.png') }); throw error; }); const compactText = await compactResponse.text(); assert.equal(compactResponse.status(), 200, compactText); t.diagnostic('compact reply: ' + compactText);
+  const compactResponse = await compactReply.catch(async error => { t.diagnostic((await panel.innerText()).slice(-1800)); await page.screenshot({ path: join(f.root, 'ui-failure.png') }); throw error; }); const compactText = await compactResponse.text(); assert.equal(compactResponse.status(), 200, compactText); t.diagnostic('compact reply: ' + compactText);
   await panel.getByText('当前分支已压缩。', { exact: true }).waitFor().catch(async error => { t.diagnostic((await panel.innerText()).slice(-2000)); throw error; });
-  await panel.scrollIntoViewIfNeeded(); await page.screenshot({ path: new URL('../ui.png', import.meta.url).pathname.replace('/worktree/ui.png', '/ui.png') });
+  await panel.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(f.root, 'ui.png') });
   await browser.close();
   await writeFile(join(f.workspace, '.pi/settings.json'), JSON.stringify({ compaction: { enabled: true } }));
   let overflowCalls = 0;

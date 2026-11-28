@@ -1,19 +1,21 @@
-// Current Chromium can report a fixed UTC system zone as "+00:00".
-// DSH's prompt boundary accepts UTC or Area/Location identifiers only.
+import { symbols } from '@deepseek-ai/cordis';
+
+// Chromium may return a UTC offset instead of an IANA identifier.
 export function normalizePromptTimeZone(request) {
-  if (request?.clientTimeZone !== '+00:00' && request?.clientTimeZone !== '-00:00') return request;
+  if (!['GMT', '+00:00', '-00:00'].includes(request?.clientTimeZone)) return request;
   return { ...request, clientTimeZone: 'UTC' };
 }
 
 export function applySessionTimeZone(ctx) {
-  ctx.effect(() => {
-    let active = true;
-    const restore = ['session', 'subagents'].map(name => {
-      const service = ctx.remote[name];
+  for (const key of ['remote.session', 'remote.subagents']) {
+    ctx.inject([key], scope => {
+      const traced = scope.get(key);
+      const service = traced[symbols.original] ?? traced;
       const descriptor = Object.getOwnPropertyDescriptor(service, 'prompt');
-      if (!descriptor?.configurable) throw new Error(`Cannot adapt remote.${name}.prompt time zone`);
-      // Preserve Gateway's getter: it captures the calling Agent context on
-      // every read, so caching one bound prompt would mix scoped ownership.
+      if (!descriptor?.configurable) return;
+      let active = true;
+      // Gateway captures the caller's Agent context in the native getter.
+      // Keep that receiver and resolve the native method afresh on each read.
       function get() {
         const prompt = descriptor.get ? descriptor.get.call(this) : descriptor.value;
         return function (request, ...args) {
@@ -21,10 +23,10 @@ export function applySessionTimeZone(ctx) {
         };
       }
       Object.defineProperty(service, 'prompt', { configurable: true, enumerable: descriptor.enumerable, get });
-      return () => {
+      scope.effect(() => () => {
+        active = false;
         if (Object.getOwnPropertyDescriptor(service, 'prompt')?.get === get) Object.defineProperty(service, 'prompt', descriptor);
-      };
+      });
     });
-    return () => { active = false; restore.reverse().forEach(dispose => dispose()); };
-  });
+  }
 }

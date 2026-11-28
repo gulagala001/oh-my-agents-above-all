@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { installedHost, toolReply, textReply, until } from './fixtures/installed-host.mjs';
+import { childMessageArgs, installedHost, toolReply, textReply, until } from './fixtures/installed-host.mjs';
 
 const textOf = message => typeof message?.content === 'string' ? message.content
   : (message?.content ?? []).map(part => part.text ?? '').join('\n');
@@ -77,13 +77,13 @@ test('ZCode restricted profile skills load, deny unselected bodies and cold-resu
     const before = await childSnapshot(childId);
     assert.deepEqual((await f.rpc('skills/list', { sessionId: childId })).skills.map(skill => skill.name), ['review-only']);
     assert.equal((await childSnapshot(childId)).projections.asOfSeq, before.projections.asOfSeq, 'cold catalog must remain a read-only observation');
-    const result = await call('send_message', { agent_id: childId, message: 'COLD_PROFILE_CONTINUE' });
+    const result = await call('send_message', await childMessageArgs(f, sessionId, childId, 'COLD_PROFILE_CONTINUE'));
     assert(!result.isError, textOf(result));
     await until(async () => JSON.stringify((await childSnapshot(childId)).records).includes('PROFILE_RESULT_' + (childId === children[0] ? 'reader' : 'planner') + '_cold'));
   }
   phase = 'drift';
   await writeFile(join(f.workspace, '.zcode/skills/review-only/SKILL.md'), '---\nname: review-only\ndescription: Changed\n---\nCHANGED_BODY_MUST_NOT_LOAD\n');
-  const delivered = await call('send_message', { agent_id: children[0], message: 'CHECK_SOURCE_DRIFT' });
+  const delivered = await call('send_message', await childMessageArgs(f, sessionId, children[0], 'CHECK_SOURCE_DRIFT'));
   assert(!delivered.isError, textOf(delivered));
   await until(async () => JSON.stringify((await childSnapshot(children[0])).records).includes('DRIFT_REFUSED'));
   const final = await childSnapshot(children[0]);

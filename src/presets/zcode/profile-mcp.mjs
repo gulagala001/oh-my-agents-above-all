@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { symbols } from '@deepseek-ai/cordis';
 import { scopeOf } from '@deepseek-ai/dsh-scope';
 import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session';
-import { actorPersona, actorToolFilter } from '../../host/subagents.mjs';
+import { ownsReservedChild, actorPersona, actorToolFilter } from '../../host/subagents.mjs';
 
 const RECORD = 'plugin:omaa/zcode/profile-mcp-admission';
 const native = value => value?.[symbols.original] ?? value;
@@ -79,7 +79,7 @@ export function installZCodeProfileMcp(ctx) {
     const parent = ctx.agents.get(agent.session.header.parentSession);
     owner(parent, fused);
     if (descriptors.length !== 1 || descriptor.mode !== 'continuable' || !descriptor.label?.startsWith('ZCode Profile · ')
-      || agent.session.header.cwd !== parent.session.header.cwd || !ctx.agents.isOwnedBy(agent.id, parent)
+      || agent.session.header.cwd !== parent.session.header.cwd || !ownsReservedChild(ctx, agent, parent, source)
       || events.length > 100000) throw Error('MCP child lineage or its own descriptor cannot be proven.');
     const filter = actorToolFilter(events), personaSha256 = sha(actorPersona(events));
     const proofIdentity = { version: 1, childId: agent.id, parentSessionId: parent.id, workspace: agent.session.header.cwd,

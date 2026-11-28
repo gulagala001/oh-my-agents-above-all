@@ -336,3 +336,15 @@ export async function installedHost(t, { enabledPresets = ['codex', 'grok', 'cur
     readWorkspace: path => readFile(join(workspace, path), 'utf8'),
   };
 }
+
+// Native named trees address a direct child by its committed catalog name.
+// Older hosts accept the stable session id in a different tool parameter.
+export async function childMessageArgs(fixture, parentId, childId, message) {
+  const tool = fixture.requests.flatMap(request => request.tools ?? []).findLast(tool => tool.function?.name === 'send_message');
+  if (tool?.function.parameters.properties.agent_id) return { agent_id: childId, message };
+  if (!tool?.function.parameters.properties.agent) throw Error('Native send_message parameter schema is required');
+  const catalog = (await fixture.snapshot(parentId)).records.findLast(row =>
+    row.event?.type === 'subagent/catalog' && row.event.data.childId === childId);
+  if (!catalog?.event.data.name) throw Error('Missing native child catalog name');
+  return { agent: catalog.event.data.name, message };
+}

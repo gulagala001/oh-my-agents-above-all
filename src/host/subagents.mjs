@@ -51,6 +51,26 @@ function checkedToolFilter(filter) {
   return structuredClone(filter);
 }
 
+// Native releases expose ownership either directly or via their admission
+// context and durable direct-child catalog. The fresh path is used only after
+// a caller has matched its private, single-use launch reservation.
+export function ownsReservedChild(ctx, child, parent, source) {
+  const agents = ctx.get('agents');
+  if (typeof agents?.isOwnedBy === 'function') return agents.isOwnedBy(child.id, parent);
+  const liveParent = parent && agents?.get(parent.id), liveChild = child && agents?.get(child.id);
+  if (!liveParent || !liveChild || child.session.header.origin !== 'subagent'
+    || child.session.header.parentSession !== parent.id
+    || scopeOf(liveParent.ctx) !== scopeOf(parent.ctx)
+    || scopeOf(liveChild.ctx) !== scopeOf(child.ctx)) return false;
+  if (source === 'startup') {
+    const initiator = agents.currentInitiator?.();
+    return Boolean(initiator && scopeOf(initiator.ctx) === scopeOf(parent.ctx));
+  }
+  return parent.session.snapshotEvents(parent.session.inheritedEventCount).some(event =>
+    event.type === 'subagent/catalog' && event.data.childId === child.id
+    && event.data.childCreatedAt === child.session.header.createdAt && event.data.mode === 'continuable');
+}
+
 // Native managers retain admission, descendants, delivery and cold activation.
 // alpha.3 removed creation-time persona; an owned, ignorable record restores it
 // through the same literal prompt hook on the first request and cold resume.

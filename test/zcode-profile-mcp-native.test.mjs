@@ -4,7 +4,7 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from 'js-yaml';
-import { installedHost, toolReply, textReply, until, textOf } from './fixtures/installed-host.mjs';
+import { childMessageArgs, installedHost, toolReply, textReply, until, textOf } from './fixtures/installed-host.mjs';
 const results = page => page.records.filter(row => row.event?.type === 'tool/result').map(row => row.event.data.message);
 
 test('profile model and owned MCP grants survive native cold continuation without extra connections', { timeout: 120000 }, async t => {
@@ -106,7 +106,7 @@ test('profile model and owned MCP grants survive native cold continuation withou
   await until(async () => (await connectionCount()) > initialConnections);
   const coldConnections = await connectionCount();
   for (const { id, profile } of children) {
-    assert(!(await call('send_message', { agent_id: id, message: 'COLD_MCP_CONTINUE' })).isError);
+    assert(!(await call('send_message', await childMessageArgs(f, sessionId, id, 'COLD_MCP_CONTINUE'))).isError);
     await until(async () => JSON.stringify(await childPage(id)).includes('PROFILE_RESULT_' + profile + '_cold'), 30000);
   }
   const lines = (await readFile(audit, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
@@ -124,7 +124,7 @@ test('profile model and owned MCP grants survive native cold continuation withou
   };
   update(currentPatch); assert(changed); await writeFile(patch, JSON.stringify(currentPatch));
   await f.boot(); phase = 'drift';
-  const rejected = await call('send_message', { agent_id: children[0].id, message: 'MUST_NOT_REBIND_CHANGED_DECLARATION' });
+  const rejected = await call('send_message', await childMessageArgs(f, sessionId, children[0].id, 'MUST_NOT_REBIND_CHANGED_DECLARATION'));
   assert(rejected.isError, textOf(rejected));
   assert(!observed.some(row => row.phase === 'drift'));
   assert.deepEqual(f.errors, []);

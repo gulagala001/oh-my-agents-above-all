@@ -142,6 +142,17 @@ export function createActorContinuity(ctx, parent) {
     },
   };
   const dispose = ctx.subagents.registerProvider(provider);
+  const stopSelection = ctx.on('agent/created', ({ agent }) => {
+    const source = sources.get(agent.id);
+    if (!source?.agentOptions || agent.session.header.parentSession !== parent.id) return;
+    const descriptor = agent.session.snapshotEvents(agent.session.inheritedEventCount)
+      .find(event => event.type === 'subagent/descriptor')?.data;
+    if (descriptor?.provider !== name) throw Error('The selected model does not belong to this Actor continuation.');
+    // Newer hosts prefer the last request in the inherited transcript over
+    // creation defaults. Record the chosen route before the first new step.
+    if (agent.model?.select) agent.model.select(source.agentOptions);
+  }, { global: true });
+
   return {
     name,
     attach(childId, source) {
@@ -149,6 +160,6 @@ export function createActorContinuity(ctx, parent) {
       sources.set(childId, Object.freeze({ ...source, parentSessionId: parent.id }));
       return () => sources.delete(childId);
     },
-    dispose() { sources.clear(); dispose(); },
+    dispose() { sources.clear(); stopSelection(); dispose(); },
   };
 }

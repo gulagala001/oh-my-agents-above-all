@@ -8,7 +8,7 @@ test('packed host smoke retains five presets, native tools, modes and shared SDK
   const f = await installedHost(t, { safeEnvironment: true });
   await f.install(); await f.boot();
   const installed = await f.installedEvidence();
-  assert.equal(installed.nativeHostDetection.version, process.env.OMAA_TEST_HOST_VERSION);
+  assert.equal(installed.nativeHostDetection.version, process.env.OMAA_TEST_HOST_VERSION ?? f.evidence.version);
   for (const [name, sdk] of Object.entries(installed.sdk)) {
     assert.equal(sdk.hostVersion, sdk.pluginVersion, name);
     assert.equal(sdk.hostPath, sdk.pluginPath, name);

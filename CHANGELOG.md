@@ -1,3 +1,31 @@
+# Oh My Agents Above All 0.17.18 · DSH 0.2.2-rc.3
+
+[中文](#zh-01718) · [English](#en-01718)
+
+<a id="zh-01718"></a>
+
+## 中文
+
+### 问题修复
+
+- Pi 在权限变化后按新权限重新加载扩展，当回合新注册的工具可以立即使用。ZCode 可在重启后继续使用已授权的技能和 MCP 连接，并在修订工作流时保留所选模型。Grok 安装包自带文档转换依赖。
+
+<a id="en-01718"></a>
+
+## English
+
+### Bug fixes
+
+- Pi reloads extensions under the current permissions and can use tools registered for the current turn. ZCode retains authorized skills and MCP connections across restarts and uses the selected model when amending a workflow. Grok includes its document conversion dependency.
+
+## 安装 / Installation
+
+DSH **0.2.2-rc.3** · Node.js **24.9.0+**
+
+[固定安装包 / Install package](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.3.omaa.0.17.18/oh-my-agents-above-all-0.2.2-rc.3.omaa.0.17.18.tgz) · [安装指南 / Installation guide](https://github.com/gulagala001/oh-my-agents-above-all/blob/main/docs/install.md) · [SHA256SUMS](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.3.omaa.0.17.18/SHA256SUMS)
+
+---
+
 # Oh My Agents Above All 0.17.17 · DSH 0.2.2-rc.3
 
 [中文](#zh-01717) · [English](#en-01717)

@@ -49,6 +49,12 @@ test('native browser plan review and questions settle real DSH tools without pre
     await review.getByRole('button', { name: /^(Request changes|要求修改)$/, exact: true }).click();
     await waitIdle(f, id);
     assert.equal((await f.api(id)).value.mode, 'plan'); await missing(join(f.workspace, 'keep-planning-blocked.txt'));
+    // Request changes ends the review turn and waits for the user's next input.
+    f.replyWith(payload => payload.tools?.length && phase++ === 2
+      ? toolReply('write', { file_path: 'keep-planning-blocked.txt', content: 'must not exist' })
+      : textReply('Planning remains read-only.'));
+    await f.prompt(id, 'PLAN_KEEP_NATIVE: continue researching without approving.');
+    await missing(join(f.workspace, 'keep-planning-blocked.txt'));
     assert(probe(f, 'PLAN_KEEP_NATIVE', declinedFrom).some(payload => JSON.stringify(payload.messages).includes('switch to default mode')), 'kept plan must reject a real write dispatch');
 
     phase = 0;

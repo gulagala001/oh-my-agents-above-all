@@ -99,6 +99,9 @@ export async function projectBoundaryRequest(request, events, adapters, drafts =
       timestamp: new Date(event?.time ?? 0).toISOString(), message: adapted.messages[index] });
   });
   insert(Infinity);
+  for (const message of adapted.messages.slice(request.messages.length)) {
+    entries.push({ type: 'message', id: 'current-tool-registry', timestamp: new Date(0).toISOString(), message });
+  }
   const system = currentSystem(adapted.messages);
   for (let index = entries.length - 1; index >= 0; index--) if (entries[index].type === 'compaction') {
     // Native assembly owns the current system/tool state. A Pi checkpoint

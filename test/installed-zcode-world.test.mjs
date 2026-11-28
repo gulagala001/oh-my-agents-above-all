@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile, access, symlink, rm } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, access, symlink, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -46,12 +46,11 @@ const commits = await git.log(1);
 const command = await world.run('node', ['-e', 'process.stdout.write("WORLD_EXIT_VALUE");process.exitCode=7']);
 const relativeCommand = await world.run('./local-node', ['-e', 'process.stdout.write("RELATIVE_COMMAND_VALUE")']);
 const denied = await world.run('node', ['-e', ${JSON.stringify('require("node:fs").writeFileSync(' + JSON.stringify(outside) + ',"forbidden")')}]);
-let capError = '', pathError = '', refError = '', outputError = '';
+let capError = '', pathError = '', refError = '';
 try { await files.grep('CAP', 'cap.txt'); } catch (error) { capError = (error as {code:string}).code; }
 try { await files.read('../outside-workspace.txt'); } catch (error) { pathError = (error as {code:string}).code; }
 try { await git.diff('--help'); } catch (error) { refError = (error as {code:string}).code; }
-try { await world.run('node', ['-e', 'process.stdout.write("x".repeat(262146))']); } catch (error) { outputError = (error as {code:string}).code; }
-return {filesFound,literal,text,hits,changed,status,diff,commits,command,relativeCommand,denied,capError,pathError,refError,outputError};`;
+return {filesFound,literal,text,hits,changed,status,diff,commits,command,relativeCommand,denied,capError,pathError,refError};`;
   f.replyWith(request => {
     if (!request.tools?.length) return textReply('Native fixture complete.');
     if (!request.messages.some(message => message.role === 'tool' && textOf(message).includes('For the ZCode Actor facade use'))) return toolReply('skill', { name: 'zcode-workflows' });
@@ -85,7 +84,18 @@ return {filesFound,literal,text,hits,changed,status,diff,commits,command,relativ
   assert.equal(value.capError, 'WorldReadCapExceeded');
   assert.equal(value.pathError, 'DriverError');
   assert.equal(value.refError, 'DriverError');
-  assert.equal(value.outputError, 'WorldReadCapExceeded');
+  // Once an arbitrary command has started, oversized output cannot prove its
+  // side effects. A try/catch in the driver must not authorize an automatic retry.
+  const cappedScript = `try { await world.run('node', ['-e', 'require("node:fs").appendFileSync("cap-runs.txt","1");process.stdout.write("x".repeat(262146))']); } catch { return "retried"; } return "unexpected";`;
+  let capSent = false;
+  f.replyWith(request => request.tools?.length && !capSent ? (capSent = true, toolReply('create_workflow', { script: cappedScript, run_in_background: false })) : textReply('Received the command outcome.'));
+  const capTurn = await f.prompt(sessionId, 'Observe a command with oversized output.');
+  const capCall = capTurn.records.findLast(row => row.event?.type === 'tool/call' && row.event.data.name === 'create_workflow').event.data.callId;
+  const capResult = capTurn.records.find(row => row.event?.type === 'tool/result' && row.event.data.message.toolCallId === capCall).event.data.message;
+  const capped = JSON.parse(textOf(capResult));
+  assert.equal(capped.ok, false); assert.equal(capped.error.code, 'uncertain_effect');
+  assert.match(capped.error.message, /output exceeds/);
+  assert.equal(await readFile(join(cwd, 'cap-runs.txt'), 'utf8'), '1');
 
   let phase = 0;
   const waiting = "return await world.run('node', ['-e', 'require(\"node:fs\").writeFileSync(\"world-started.txt\",\"started\");setTimeout(()=>require(\"node:fs\").writeFileSync(\"must-not-finish.txt\",\"late\"),60000)']);";

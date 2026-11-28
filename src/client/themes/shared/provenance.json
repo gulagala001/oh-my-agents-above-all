@@ -31,9 +31,14 @@
       "source": "src/client/skins/codex-desktop/layout.css",
       "path": "codex-layout.css",
       "sourceSha256": "7f1c2472f4524c5058cb4439ea93fbeb118811761f4657a485ce499a3a15df5f",
-      "sha256": "cbc6848661479d4d34f50adda71e6a8fa67c7b66aad228f232bc6440287ec8af",
-      "bytes": 23151,
-      "adaptation": "Original snapshot source hash retained. The rc.3 header adapter explicitly owns its flex layout, sizes the view row to its content, aligns the nested pinned views and removes only an empty leading slot and reserves native macOS window-control clearance without relying on another theme owner. Existing OMAA styles outside the header are preserved."
+      "sha256": "581001b431286d16947bfe36af22ee200d1f20f713412e7463bc6c4441180247",
+      "bytes": 22288,
+      "adaptation": "Original snapshot source hash retained. The rc.3 header adapter explicitly owns its flex layout, sizes the view row to its content, aligns the nested pinned views and removes only an empty leading slot and reserves native macOS window-control clearance without relying on another theme owner. Existing OMAA styles outside the header are preserved. The local sidebar uses the native scroll region and new-session row.",
+      "adaptationSource": {
+        "repository": "https://github.com/gulagala001/oh-my-agents-above-all",
+        "commit": "92afeeb953bab923afbb987069ce18028a4665d4",
+        "path": "src/client/themes/shared/codex-layout.css"
+      }
     },
     {
       "source": "src/client/skins/codex-desktop/integration.jsx",

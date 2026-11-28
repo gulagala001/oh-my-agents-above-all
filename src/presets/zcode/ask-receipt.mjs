@@ -30,7 +30,7 @@ export function verifyAskExchange(events, accepted, boundary, finalKind = 'compl
       || admission.message.source?.kind !== 'agent-message' || admission.message.source.form !== 'relay'
       || admission.message.source.senderSessionId !== accepted.sessionId
       || admission.message.content?.length !== 2 || admission.message.content[0].type !== 'text'
-      || admission.message.content[0].text !== `Agent ${accepted.sessionId} sent a message: `
+      || !/^Agent [^\r\n]+ sent a message: $/.test(admission.message.content[0].text)
       || admission.message.content[1].type !== 'text' || admission.message.content[1].text !== NUDGE_PROMPT)) fail();
     firstSeq ??= admission.event.seq; previousBoundary = end.seq; turns.add(admission.turn);
   }
