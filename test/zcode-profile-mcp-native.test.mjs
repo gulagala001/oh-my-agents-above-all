@@ -101,6 +101,7 @@ test('profile model and owned MCP grants survive native cold continuation withou
   assert((await call('zcode_agent', { profile: 'missing', prompt: 'Must not run.' })).isError);
   assert(!(await call('mcp__other__read_note', {})).isError, 'child teardown must not close the parent connection');
   assert.equal(await connectionCount(), initialConnections, 'child work must not open new connections');
+  const driftMessage = await childMessageArgs(f, sessionId, children[0].id, 'MUST_NOT_REBIND_CHANGED_DECLARATION');
   await f.crash(); await f.boot(); phase = 'cold';
   // Native startup/HMR owns any connection preparation; children must add none.
   await until(async () => (await connectionCount()) > initialConnections);
@@ -124,7 +125,7 @@ test('profile model and owned MCP grants survive native cold continuation withou
   };
   update(currentPatch); assert(changed); await writeFile(patch, JSON.stringify(currentPatch));
   await f.boot(); phase = 'drift';
-  const rejected = await call('send_message', await childMessageArgs(f, sessionId, children[0].id, 'MUST_NOT_REBIND_CHANGED_DECLARATION'));
+  const rejected = await call('send_message', driftMessage);
   assert(rejected.isError, textOf(rejected));
   assert(!observed.some(row => row.phase === 'drift'));
   assert.deepEqual(f.errors, []);

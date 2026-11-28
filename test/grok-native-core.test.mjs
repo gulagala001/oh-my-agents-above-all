@@ -94,6 +94,7 @@ test('Grok monitor uses current native process policy and Ask rejects a new comm
   const content = await readFile(join(f.workspace, 'native-process-marker.txt'), 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error; });
   if (content !== undefined) assert.equal(content, 'GROK_PROCESS_BOUNDARY');
   else assert.match(launched.text + '\n' + (output?.text ?? ''), /sandbox|bwrap|bubblewrap|confinement|backend/i);
+  await until(async () => !(await f.api(sessionId)).value.running);
   assert.equal((await f.api(sessionId, { mode: 'ask' })).status, 200);
   const denied = await call('monitor', { command: 'printf forbidden > ask-process-marker.txt', description: 'Ask rejection probe' });
   assert.equal(denied.isError, true); assert.match(denied.text, /ask|unknown tool|not available|not permitted/i);
@@ -240,9 +241,10 @@ test('Grok native origin and external edit checks preserve ordinary reminder aut
   const frame = '[SCHEDULE REMINDER]\nThis is a scheduled message from the user\nschedule_id_json: ' + JSON.stringify(id)
     + '\noccurrence_at: ' + original.scheduledAt + '\nreminder_prompt_json: ' + JSON.stringify(original.prompt);
   await f.prompt(sessionId, frame); assert.equal(children, 0, 'User text is not trusted native schedule attribution');
-  const { sessionId: _binding, status: _status, lastDelivery: _delivery, ...expected } = original;
-  const edited = await f.rpc('schedule/update', { sessionId, id, expected, prompt: 'Ordinary externally revised reminder' });
-  assert.equal(edited.updated, true);
+  const current = (await f.call('schedule/catalog', {})).find(task => task.id === id);
+  const edited = await f.rpc('schedule/edit', { id, action: 'update', expectedUpdatedAt: current.updatedAt ?? null,
+    patch: { prompt: 'Ordinary externally revised reminder' } });
+  assert.equal(edited.prompt, 'Ordinary externally revised reminder');
   const listed = await call('scheduler_list', {}); assert.equal(listed.isError, false, listed.text);
   const row = listed.value.tasks.find(row => row.id === id); assert.equal(row.prompt, 'Ordinary externally revised reminder');
   assert.equal(row.taskType, 'unresolved-owned-grok-task');
@@ -250,7 +252,7 @@ test('Grok native origin and external edit checks preserve ordinary reminder aut
   assert.equal(refused.isError, true); assert.match(refused.text, /inactive, absent or changed/);
   assert.equal((await catalog()).find(row => row.id === id).prompt, 'Ordinary externally revised reminder');
   assert.equal(children, 0);
-  assert.equal((await f.rpc('schedule/delete', { sessionId, id })).deleted, true);
+  assert.equal((await f.rpc('schedule/edit', { id, action: 'delete' })).deleted, true);
   await unchangedPolicy(); assert.deepEqual(f.errors, []);
   await mkdir(evidenceRoot, { recursive: true });
   await writeFile(join(evidenceRoot, 'native-origin-edit.json'), JSON.stringify({ userFrameDispatchedChildren: children,
