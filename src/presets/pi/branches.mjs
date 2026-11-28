@@ -33,7 +33,7 @@ function pointsOf(events) {
     if (event.type === 'user/message' && event.data?.source?.kind === 'user') label ||= textOf(event.data.content).replace(/\s+/g, ' ').slice(0, 80);
     if (event.type === 'turn/end' && event.data.reason?.kind === 'completed') points.push({ seq: event.seq, turn, label: `回合 ${turn}${label ? ' · ' + label : ''}` });
   }
-  return points.slice(-200);
+  return points;
 }
 // Serialize the effective native surface through the shared Pi history view.
 // The 100000-character admission bound is native adaptation, not Pi's token
@@ -66,8 +66,14 @@ function branchMaterial(entries) {
   }
   const selected = []; let length = 0;
   for (let i = parts.length - 1; i >= 0; i--) {
-    if (length + parts[i].length > 100000) break;
-    selected.unshift(parts[i]); length += parts[i].length;
+    const remaining = 100000 - length - (selected.length ? 2 : 0);
+    if (remaining <= 0) break;
+    if (parts[i].length > remaining) {
+      const marker = '[Earlier text omitted]\n';
+      if (remaining > marker.length) selected.unshift(marker + parts[i].slice(-(remaining - marker.length)).replace(/^[\uDC00-\uDFFF]/u, ''));
+      break;
+    }
+    selected.unshift(parts[i]); length += parts[i].length + (selected.length > 1 ? 2 : 0);
   }
   const files = [];
   const readFiles = [...read].filter(path => !modified.has(path)).sort();

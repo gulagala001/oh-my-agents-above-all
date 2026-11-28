@@ -1,3 +1,31 @@
+# Oh My Agents Above All 0.17.17 · DSH 0.2.2-rc.3
+
+[中文](#zh-01717) · [English](#en-01717)
+
+<a id="zh-01717"></a>
+
+## 中文
+
+### 问题修复
+
+- Pi 可从较早的完成点分叉，并保留超长消息的摘要材料。Git 审阅可查看超过 200 个文件并保留旧的已阅标记。
+
+<a id="en-01717"></a>
+
+## English
+
+### Bug fixes
+
+- Pi can fork earlier completed turns and summarize very long messages. Git review includes comparisons above 200 files and keeps older reviewed marks.
+
+## 安装 / Installation
+
+DSH **0.2.2-rc.3** · Node.js **24.9.0+**
+
+[固定安装包 / Install package](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.3.omaa.0.17.17/oh-my-agents-above-all-0.2.2-rc.3.omaa.0.17.17.tgz) · [安装指南 / Installation guide](https://github.com/gulagala001/oh-my-agents-above-all/blob/main/docs/install.md) · [SHA256SUMS](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.3.omaa.0.17.17/SHA256SUMS)
+
+---
+
 # Oh My Agents Above All 0.17.16 · DSH 0.2.2-rc.3
 
 [中文](#zh-01716) · [English](#en-01716)

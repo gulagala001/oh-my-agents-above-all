@@ -187,3 +187,14 @@ test('a worktree change during detail reading cannot return new lines under an o
   await assert.rejects(f.review.inspect(f.session, { path: 'task.txt', revision: summary.revision }), { code: 'revision-conflict' });
   assert.equal(await readFile(target, 'utf8'), 'later external edit\n');
 });
+
+test('review includes and opens files beyond the first 200', async t => {
+  const f = await fixture(t);
+  for (let i = 0; i < 203; i++) await writeFile(path.join(f.root, 'extra-' + String(i).padStart(3, '0') + '.txt'), 'new\n');
+  const summary = await f.review.inspect(f.session);
+  assert.equal(summary.files.length, 203);
+  assert.ok(summary.files.some(file => file.path === 'extra-202.txt'));
+  const detail = await f.review.inspect(f.session, { path: 'extra-202.txt' });
+  assert.equal(detail.diff.path, 'extra-202.txt');
+  assert.equal(detail.diff.kind, 'text');
+});

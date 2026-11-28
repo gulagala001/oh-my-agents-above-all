@@ -151,7 +151,7 @@ export function createCursorReview({ directory, hub, gitReview, controller, flus
           const summary = await view(owned, { ...request.view, path: undefined });
           if (summary.revision !== request.view.revision || !summary.files.some(file => file.path === request.path)) throw conflict();
           const rest = state.reviewed.filter(item => !(item.root === summary.root && item.scope === summary.scope && item.path === request.path));
-          const reviewed = request.reviewed === false ? rest : [...rest, { root: summary.root, scope: summary.scope, revision: summary.revision, path: request.path }].slice(-500);
+          const reviewed = request.reviewed === false ? rest : [...rest, { root: summary.root, scope: summary.scope, revision: summary.revision, path: request.path }];
           return save(id, { ...state, reviewed });
         }
         if (request.action !== 'submit' && request.action !== 'find-issues') throw Error('未知的审阅操作。');

@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-const MAX_BYTES = 2 * 1024 * 1024, MAX_OUTPUT = 16 * 1024 * 1024, MAX_FILES = 200;
+const MAX_BYTES = 2 * 1024 * 1024, MAX_OUTPUT = 16 * 1024 * 1024;
 const scopes = new Set(['unstaged', 'staged', 'commit', 'branch', 'working']);
 const locks = new Map();
 const executionContext = new AsyncLocalStorage();
@@ -198,7 +198,7 @@ function summary(session, value, writable) {
   const last = session.snapshotEvents().findLast(event => event.type === 'workspace/changes');
   return { sessionId: session.id, root: value.bound.root, scope: value.selected.scope, ...(value.selected.ref ? { ref: value.selected.ref } : {}), revision: value.revision,
     ...(value.selected.commit ? { commit: value.selected.commit } : {}), ...(value.selected.base ? { base: value.selected.base } : {}),
-    files: value.files.slice(0, MAX_FILES).map(file => ({ ...file, actions: actions(file, value.selected.scope, writable, value.bound) })), total: value.files.length,
+    files: value.files.map(file => ({ ...file, actions: actions(file, value.selected.scope, writable, value.bound) })), total: value.files.length,
     added: value.files.reduce((n, f) => n + f.added, 0), deleted: value.files.reduce((n, f) => n + f.deleted, 0),
     ...(last ? { lastTurn: { seq: last.seq, turn: last.data.turn } } : {}) };
 }
@@ -222,7 +222,7 @@ export function createGitReview({ writable, execution }) {
       return executionContext.run(environment(session), async () => {
         const bound = await binding(session);
         const [names, current] = await Promise.all([
-          git(bound.repo, ['for-each-ref', '--format=%(refname:short)', '--count=200', 'refs/heads', 'refs/remotes']),
+          git(bound.repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes']),
           git(bound.repo, ['symbolic-ref', '--quiet', '--short', 'HEAD']).then(value => value.trim()).catch(() => ''),
         ]);
         return { current, refs: names.split('\n').filter(Boolean).filter(name => !name.endsWith('/HEAD')) };
