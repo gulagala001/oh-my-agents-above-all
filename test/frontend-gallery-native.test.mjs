@@ -29,7 +29,7 @@ test('Native five-product gallery preserves credentials and explains actual non-
     const globalAfter = await chromeRegistrationHashes(); assert.deepEqual(globalAfter, globalBefore, 'Readonly real Chrome registration guard');
     await writeFile(join(directory, 'verification.json'), JSON.stringify({ verified, checks, captures, errors, globalChromeUnchanged: true, fixture: f?.evidence, scope: 'Actual official Web SDK, owned HOME and synthetic local model/CFT. Full Native page captures, no marketing mockup or real account/hardware action.' }, null, 2) + '\n');
   });
-  f = await installedHost(t, { safeEnvironment: true });
+  f = await installedHost(t, { safeEnvironment: true, sourceLinked: false });
   t.after(async () => { await assert.rejects(access(f.root), { code: 'ENOENT' }); assert(f.evidence.cleanup.rootRemoved); assert(f.evidence.cleanup.stopReceipts.every(row => !row.forced)); await writeFile(join(directory, 'cleanup.json'), JSON.stringify(f.evidence.cleanup, null, 2) + '\n'); });
   if (process.env.OMAA_TEST_HOST_PACKAGE_SHA256) assert.equal(f.evidence.artifact.sha256, process.env.OMAA_TEST_HOST_PACKAGE_SHA256);
   await f.install(); assert.deepEqual(await f.exemptions(), {}); await f.boot();
@@ -72,7 +72,7 @@ test('Native five-product gallery preserves credentials and explains actual non-
   }
   await execute('git',['init'],{cwd:f.workspace});
   await page.getByText('Codex · example',{exact:true}).first().click(); await page.getByRole('button',{name:'Codex 预设设置',exact:true}).click();
-  const review=page.getByRole('region',{name:'Codex Git 审阅'}); await review.getByRole('button',{name:'刷新',exact:true}).click(); await review.getByRole('button',{name:'example.txt',exact:true}).waitFor();
+  const review=page.getByRole('region',{name:'Codex Git 审阅'}); await review.getByRole('button',{name:'刷新',exact:true}).click(); await review.getByRole('navigation', { name: '审阅文件' }).getByRole('button', { name: /^example\.txt\s*\+1\s*−0$/ }).waitFor();
   assert.equal(await review.getByRole('alert').count(),0); const valid=await fetch(f.origin+'/omaa/api/git-review?'+new URLSearchParams({session:ids.codex,scope:'unstaged'}),{headers:{cookie:f.cookie}}); assert.equal(valid.status,200); assert.equal((await valid.json()).total,1);
   checks.push({sameWorkspaceRealGitInit:true,nativeReviewStatus:200,errorCleared:true});
   assert.deepEqual(await readFile(join(f.home,'.credentials.yaml')),credentialBefore); assert.deepEqual(await f.exemptions(),{}); assert.deepEqual(errors,[]); assert.deepEqual(f.errors,[]); verified=true;
