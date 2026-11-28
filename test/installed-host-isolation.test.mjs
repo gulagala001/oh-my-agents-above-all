@@ -17,7 +17,9 @@ const inheritedPaths = { HOME: '/synthetic-inherited/home', USERPROFILE: '/synth
   npm_config_prefix: '/synthetic-inherited/npm-prefix', NPM_CONFIG_PREFIX: '/synthetic-inherited/uppercase-prefix',
   PNPM_HOME: '/synthetic-inherited/pnpm', COREPACK_HOME: '/synthetic-inherited/corepack',
   NODE_OPTIONS: '--require=/synthetic-inherited/user-node-hook.cjs', NODE_PATH: '/synthetic-inherited/node-modules', NODE_TEST_CONTEXT: 'synthetic-test-marker', NODE_TEST_WORKER_ID: '42',
-  SYNTHETIC_FIXTURE_CREDENTIAL: 'not-a-real-key', OMAA_TEST_SAFE: undefined };
+  SYNTHETIC_FIXTURE_CREDENTIAL: 'not-a-real-key', OMAA_TEST_SAFE: undefined,
+  OMAA_TEST_SOURCE_LINKED: undefined, OMAA_TEST_HOST_PACKAGE: undefined, OMAA_TEST_HOST_VERSION: undefined,
+  OMAA_TEST_OFFLINE_CACHE: undefined, OMAA_TEST_SESSION_SANDBOX_MODE: undefined };
 
 async function withSyntheticEnvironment(action, overrides = {}) {
   const prior = Object.fromEntries(Object.keys(inheritedPaths).map(key => [key, process.env[key]]));

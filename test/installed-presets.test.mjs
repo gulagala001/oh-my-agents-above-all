@@ -24,7 +24,7 @@ function expectedPrompt(f, id, tools) {
 
 
 test('packed presets run on original DSH, preserve native tool/session lifecycle and mode guards', { timeout: 300000 }, async t => {
-  const f = await installedHost(t);
+  const f = await installedHost(t, { sourceLinked: false });
   await mkdir(join(f.home, 'skills', 'native-fixture'), { recursive: true });
   await writeFile(join(f.home, 'skills', 'native-fixture', 'SKILL.md'), '---\nname: native-fixture\ndescription: Native OMAA integration fixture instructions\n---\nNATIVE_SKILL_CONTENT: preserve the fixture instruction.\n');
   await f.boot();

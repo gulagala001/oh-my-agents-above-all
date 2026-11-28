@@ -57,7 +57,7 @@ return {filesFound,literal,text,hits,changed,status,diff,commits,command,relativ
     if (request.messages.some(message => message.role === 'tool' && textOf(message).includes('"runId"'))) return textReply('Collected actual world observations.');
     return toolReply('create_workflow', { script, run_in_background: false });
   });
-  const result = await f.prompt(sessionId, 'Use a workflow for the actual world observations.');
+  const result = await f.prompt(sessionId, 'Use a workflow for the actual world observations.', { timeout: 60000 });
   const calls = new Set(result.records.filter(row => row.event?.type === 'tool/call' && row.event.data.name === 'create_workflow').map(row => row.event.data.callId));
   const outcomes = result.records.filter(row => row.event?.type === 'tool/result' && calls.has(row.event.data.message?.toolCallId)).map(row => JSON.parse(textOf(row.event.data.message)));
   const outcome = outcomes.find(value => value.runId); assert(outcome?.ok, JSON.stringify(outcomes));
@@ -113,10 +113,12 @@ return {filesFound,literal,text,hits,changed,status,diff,commits,command,relativ
   await f.send(sessionId, 'COLLECT_WORLD_STOP: collect the actual native job outcome.');
   const stopped = await until(async () => {
     const snapshot = await f.snapshot(sessionId), message = snapshot.records.find(r => r.event?.type === 'user/message' && textOf(r.event.data.message ?? r.event.data).includes('COLLECT_WORLD_STOP'))?.event;
-    return message && snapshot.records.some(r => r.event?.type === 'turn/end' && r.event.seq > message.seq) && snapshot;
+    if (!message) return;
+    const query = snapshot.records.find(r => r.event?.seq > message.seq && r.event.type === 'tool/call'
+      && r.event.data.name === 'job_output' && JSON.parse(r.event.data.arguments).job_id === receipt.jobId)?.event;
+    return query && snapshot.records.find(r => r.event?.type === 'tool/result' && r.event.data.message?.toolCallId === query.data.callId)?.event;
   });
-  const output = stopped.records.filter(r => r.event?.type === 'tool/result').map(r => textOf(r.event.data.message)).join('\n');
-  assert.match(output, /killed/);
+  assert.match(textOf(stopped.data.message), /killed/);
   await assert.rejects(access(join(cwd, 'must-not-finish.txt')), { code: 'ENOENT' });
   assert.deepEqual(f.errors, []);
 });
