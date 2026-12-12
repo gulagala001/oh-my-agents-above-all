@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const file = 'src/presets/zcode/sources/upstream-3.15.1/packages/services/src/session/automationCron.ts';
 export async function buildZCodeCalendarRule() {
   const manifest = JSON.parse(await readFile(root + 'src/presets/zcode/sources/build-inputs.json', 'utf8'));
-  const row = manifest.files.find(value => value.file === file), source = await readFile(root + file, 'utf8');
+  const row = manifest.files.find(value => value.file === file), source = await readFile(inputRoot + file, 'utf8');
   const data = Buffer.from(source);
   if (!row || row.sha256 !== createHash('sha256').update(data).digest('hex')
     || row.gitBlobSha1 !== createHash('sha1').update('blob ' + data.length + '\0').update(data).digest('hex')

@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -22,9 +23,9 @@ export async function buildPiLoop() {
   const messagesPath = 'sources/packages/coding-agent/src/core/messages.ts';
   for (const snapshot of [managerPath, messagesPath]) {
     const file = sources.files.find(file => file.snapshot === snapshot);
-    if (!file || hash(await readFile(root + 'src/presets/pi/' + snapshot)) !== file.sha256) throw Error('Pi boundary source changed: ' + snapshot);
+    if (!file || hash(await readFile(inputRoot + 'src/presets/pi/' + snapshot)) !== file.sha256) throw Error('Pi boundary source changed: ' + snapshot);
   }
-  const manager = await readFile(root + 'src/presets/pi/' + managerPath, 'utf8');
+  const manager = await readFile(inputRoot + 'src/presets/pi/' + managerPath, 'utf8');
   const managerAst = ts.createSourceFile(managerPath, manager, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const managerClass = managerAst.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'SessionManager');
   const readMethods = ['getTree', 'getEntries', 'getBranch', 'getEntry', 'getLeafId', 'getLeafEntry', 'getChildren', 'getLabel'];
@@ -34,7 +35,7 @@ export async function buildPiLoop() {
   }).join('\n') + '}';
   const projection = manager.slice(manager.indexOf('function buildEntryIndex('), manager.indexOf('/** Build the finalized model context'));
   await build({ stdin: { contents: `import { createBranchSummaryMessage, createCompactionSummaryMessage, createCustomMessage } from './messages.ts';\nexport { convertToLlm, createBranchSummaryMessage, createCompactionSummaryMessage, createCustomMessage } from './messages.ts';\n` + projection + '\n' + reader,
-    loader: 'ts', resolveDir: root + 'src/presets/pi/sources/packages/coding-agent/src/core' },
+    loader: 'ts', resolveDir: inputRoot + 'src/presets/pi/sources/packages/coding-agent/src/core' },
     outfile: root + 'lib/pi-session-projection.mjs', bundle: true, platform: 'node', format: 'esm',
     banner: { js: '// Derived from the pinned Pi session-manager.ts and messages.ts.\n/*\n' + piLicense.trimEnd() + '\n*/' } });
   await build({ stdin: { contents: `export { getCurrentSystemMessage, collapseSystemMessages } from './src/presets/pi/sources/npm-pi-ai/utils/transcript.js';
@@ -44,7 +45,7 @@ export async function buildPiLoop() {
   // Bundle only pinned original pure functions; provider I/O stays on DSH.
   const pure = async (name, exports) => {
     const snapshot = `sources/packages/coding-agent/src/core/compaction/${name}.ts`;
-    const text = await readFile(root + 'src/presets/pi/' + snapshot, 'utf8');
+    const text = await readFile(inputRoot + 'src/presets/pi/' + snapshot, 'utf8');
     if (hash(text) !== sources.files.find(file => file.snapshot === snapshot)?.sha256) throw Error('Pi compaction source changed: ' + snapshot);
     const ast = ts.createSourceFile(snapshot, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     return ast.statements.filter(node => ts.isFunctionDeclaration(node) || ts.isVariableStatement(node)).map(node => node.getText(ast).replace(/^export /, '')).join('\n') + `\nexport { ${exports} };`;

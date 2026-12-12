@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -6,8 +7,8 @@ import { transform } from 'esbuild';
 import ts from 'typescript';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const snapshots = join(root, 'src/presets/zcode/sources/upstream');
-const currentSnapshots = join(root, 'src/presets/zcode/sources/upstream-3.15.1');
+const snapshots = join(inputRoot, 'src/presets/zcode/sources/upstream');
+const currentSnapshots = join(inputRoot, 'src/presets/zcode/sources/upstream-3.15.1');
 const cli = 'apps/zcode-cli/packages/';
 const engine = cli + 'dynamic-workflow/src/engine/';
 const facade = cli + 'dynamic-workflow/src/facade/';

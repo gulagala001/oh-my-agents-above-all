@@ -22,7 +22,7 @@ export function decorateSlotComponent(slots, name, accepts, decorate) {
     if (!original) return;
     // Fiber disposal has already deactivated the plugin receiver. Publish the
     // synchronous refresh through the live root; no effect survives this call.
-    const publisher = slots.ctx?.fiber?.uid === null ? slots.ctx.root.get('slots') : slots;
+    const publisher = slots.ctx?.fiber?.uid === null ? (slots.ctx[Symbol.for('cordis.root')] ?? slots.ctx.root).get('slots') : slots;
     if (!publisher || publisher.ctx?.fiber?.uid === null) return;
     const priority = Math.max(...entries.map(entry => entry.options.priority ?? 0)) + 1;
     if (!Number.isFinite(priority)) throw new Error('Cannot publish slot decoration at a finite non-winning priority');

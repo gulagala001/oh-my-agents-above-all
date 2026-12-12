@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import * as sessionSdk from '@deepseek-ai/dsh-session';
+import * as sessionSdk from '../session-api.mjs';
 import { scopeOf, scopeParentOf } from '@deepseek-ai/dsh-scope';
 
 const personaRecord = 'plugin:omaa/zcode-actor-persona';
@@ -113,4 +113,10 @@ export async function drainChildren(ctx, parent, ids, activations = []) {
   const results = await Promise.allSettled(activations.map(activation => activation.dispose()));
   const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
   if (errors.length) throw new AggregateError(errors, 'Native child cleanup failed.');
+}
+
+// DSH 0.3 owns creation of continuable children. Older providers prepare
+// them through a method, which must keep the original provider receiver.
+export function continuable(provider) {
+  return provider?.continuable === true || typeof provider?.prepareContinuable === 'function';
 }

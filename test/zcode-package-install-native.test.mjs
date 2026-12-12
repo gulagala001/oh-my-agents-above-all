@@ -17,7 +17,7 @@ test('native offline plugin installation loads the exact owned package and real 
   assert.equal(f.evidence.artifact.sha256, process.env.OMAA_TEST_HOST_PACKAGE_SHA256);
   await f.install();
   const installed = await f.installedEvidence();
-  assert.equal(installed.nativeHostDetection.version, '0.2.1-alpha.2');
+  assert.equal(installed.nativeHostDetection.version, f.evidence.version);
   for (const [name, sdk] of Object.entries(installed.sdk)) {
     assert.equal(sdk.pluginModule, sdk.hostModule, name + ' native SDK identity');
     assert.equal(sdk.pluginVersion, sdk.hostVersion, name + ' native SDK version');

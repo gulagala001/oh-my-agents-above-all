@@ -1,5 +1,6 @@
+import { nativeRegistry as registryHost, scopedRegistry, toolNames } from './host/tool-view.mjs';
 import { setPresentedExecutor, presentationTools } from './host/prompt-provider.mjs';
-import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native';
+const native = registryHost ? await import('@deepseek-ai/dsh-tool-registry-native') : await import('@deepseek-ai/dsh-tool-executor-native');
 import { applySharedIdentity, omdIdentityPrompt } from './host/identity.mjs';
 import { actorPersona, actorToolFilter } from './host/subagents.mjs';
 import { currentDirectory } from './host/working-directory.mjs';
@@ -19,6 +20,16 @@ export const inject = ['omaa', 'systemPrompt', 'tools'];
 const builders = { codex, grok, cursor, pi, zcode };
 const summaries = { codex: codexCompact, grok: grokCompact, cursor: cursorCompact, pi: piCompact, zcode: zcodeCompact };
 const readOnly = new Set(['read', 'read_image', 'glob', 'grep', 'ask_user_question', 'enter_plan_mode', 'exit_plan_mode', 'web_search', 'web_fetch', 'job_list', 'job_output', 'cursor_rule', 'skill', 'read_session_context', 'scheduler_list', 'scheduler_output', 'schedule_list', 'list_saved_workflows', 'read_saved_workflow']);
+export function presetVisibility(ctx, product, agent) {
+  const enabled = agent && ctx.omaa.enhancementEnabled(agent.session);
+  const filter = agent?.session.header.origin === 'subagent'
+    ? actorToolFilter(agent.session.snapshotEvents(agent.session.inheritedEventCount)) : undefined;
+  const allow = filter?.allow && new Set(filter.allow), deny = filter?.deny && new Set(filter.deny);
+  return name => (!allow || allow.has(name)) && !deny?.has(name)
+    && (enabled || !toolNeedsEnhancement(ctx, product, name, agent))
+    && (product !== 'zcode' || name !== 'respond_to_coordinator' || isCoordinatorChild(ctx, agent));
+}
+
 export function apply(ctx, config) {
   const build = builders[config.product];
   if (!build) throw new Error('Unknown OMAA product: ' + config.product);
@@ -32,24 +43,19 @@ export function apply(ctx, config) {
     const descriptor = events.find(event => event.type === 'subagent/descriptor')?.data;
     return descriptor && { ...descriptor, persona: actorPersona(events) };
   };
-  const activeTools = (agent, toolSet) => {
-    const names = ctx.tools.schemas(agent, toolSet).map(tool => tool.name);
-    const enabled = agent && ctx.omaa.enhancementEnabled(agent.session);
-    const filter = agent?.session.header.origin === 'subagent'
-      ? actorToolFilter(agent.session.snapshotEvents(agent.session.inheritedEventCount)) : undefined;
-    return new Set(names.filter(name => (enabled || !needsEnhancement(name, agent))
-      && (!filter || !filter.deny?.includes(name) && (!filter.allow || filter.allow.includes(name)))
-      && (config.product !== 'zcode' || name !== 'respond_to_coordinator' || isCoordinatorChild(ctx, agent))));
-  };
-  setPresentedExecutor(ctx, new NativeToolExecutor(ctx), (model, _definitions, context) => {
+  const visibleTo = agent => presetVisibility(ctx, config.product, agent);
+  const activeTools = (agent, step) => new Set(toolNames(ctx, agent, step).filter(visibleTo(agent)));
+  if (registryHost) {
+    ctx.tools.setRoot(scopedRegistry(new native.NativeToolRegistry(), visibleTo));
+  } else setPresentedExecutor(ctx, new native.NativeToolExecutor(ctx), (model, _definitions, context) => {
     const visible = activeTools(context.agent ?? context.scope, context.toolSet);
     return { ...model, schemas: model.schemas.filter(tool => visible.has(tool.name)) };
   });
   ctx.systemPrompt.section({ name: 'harness:identity', order: -1000, text: '', interpolate: false });
   ctx.systemPrompt.section({ name: 'deployment:persona-prefix', order: 0, interpolate: false,
-    text: ({ agent, toolSet }) => {
+    text: ({ agent, toolStep, toolSet }) => {
       const child = agent?.session.header.origin === 'subagent';
-      const text = build({ tools: activeTools(agent, toolSet), cwd: agent ? currentDirectory(ctx, agent.session) : process.cwd(), platform: process.platform, mode: modeFor(agent), child, workflowActor: isZCodeWorkflowActor(actorDescriptor(agent)), workSubmode: agent ? ctx.omaa.enhancementWorkSubmodeFor(agent.session, agent) : 'free', workMode: agent ? ctx.omaa.enhancementWorkModeFor(agent.session, agent) : 'off', customTools: agent && config.product === 'pi' ? ctx.get('omaaPiExtensions')?.promptTools(agent) : undefined,
+      const text = build({ tools: activeTools(agent, toolStep ?? toolSet), cwd: agent ? currentDirectory(ctx, agent.session) : process.cwd(), platform: process.platform, mode: modeFor(agent), child, workflowActor: isZCodeWorkflowActor(actorDescriptor(agent)), workSubmode: agent ? ctx.omaa.enhancementWorkSubmodeFor(agent.session, agent) : 'free', workMode: agent ? ctx.omaa.enhancementWorkModeFor(agent.session, agent) : 'off', customTools: agent && config.product === 'pi' ? ctx.get('omaaPiExtensions')?.promptTools(agent) : undefined,
         ...(agent && config.product === 'zcode' ? { outputStyle: ctx.omaa.preferences(agent.session).outputStyle } : {}) });
       return applySharedIdentity(text, config.product, omdIdentityPrompt(ctx, agent?.session), { child });
     } });
@@ -77,16 +83,16 @@ export function apply(ctx, config) {
     const assembly = await next();
     if (!context.agent) return assembly;
     if (context.agent.session.header.origin === 'subagent' && config.product !== 'zcode') return assembly;
-    const visible = activeTools(context.agent, context.toolSet);
+    const visible = activeTools(context.agent, context.toolStep ?? context.toolSet);
     const current = { ...assembly, tools: presentationTools(ctx, context).filter(tool => visible.has(tool.name)),
-      sections: typeof ctx.get('dshPersona')?.promptFor === 'function' ? [...assembly.sections, { name: 'dsh-persona:applied', text: '', interpolate: false }] : assembly.sections };
+      sections: typeof ctx.get('dshPersona')?.promptFor === 'function' ? [...assembly.sections, { name: 'dsh-persona:applied', order: 3, text: '', interpolate: false }] : assembly.sections };
     const descriptor = actorDescriptor(context.agent);
     if (isZCodeWorkflowActor(descriptor) && typeof descriptor.persona === 'string') {
       // Native child composition owns the literal author persona under this
       // section name. Add the script-reader contract without changing its
       // durable descriptor or interpolating author text on cold activation.
       return { ...current, sections: current.sections.map(section => section.name === 'deployment:persona-prefix' && section.text === descriptor.persona
-        ? { ...section, interpolate: false, text: buildWorkflowActorPrompt({ tools: activeTools(context.agent, context.toolSet),
+        ? { ...section, interpolate: false, text: buildWorkflowActorPrompt({ tools: visible,
           cwd: currentDirectory(ctx, context.agent.session), platform: process.platform, mode: modeFor(context.agent), persona: descriptor.persona,
           outputStyle: ctx.omaa.preferences(context.agent.session).outputStyle }) }
         : section) };

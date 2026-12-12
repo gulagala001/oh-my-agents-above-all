@@ -11,18 +11,25 @@ html[data-omaa-theme="cursor-cli"] {
   }
   & .EvIC1a_column { padding-top:18px; padding-bottom:18px; }
   & .Sixlwa_userStack { max-width:100%; align-items:stretch; }
-  & .Sixlwa_bubble { padding:10px 12px; border-radius:8px; font-size:var(--dsh-content-font-size,14px); line-height:1.6; }
-  & .hWmORq_body { font-weight:400; }
+  & .Sixlwa_bubble { background:var(--omd-selected); border:1px solid var(--omd-border); padding:10px 12px; border-radius:8px; font-size:var(--dsh-content-font-size,14px); line-height:1.6; }
+  & .hWmORq_body {
+    --omd-h2:1.22em; --omd-h3:1.08em; --omd-prose-leading:1.6;
+    & [class*="_markdown_"] :is(th,td) { padding-block:7px; }
+    & .md-code-block { --dsl-code-block-border-radius:8px; outline:1px solid var(--omd-border); outline-offset:-1px; }
+    & pre { border:0; }
+    & [data-code-block-banner] { background:var(--omd-hover); font-family:var(--omd-font-mono); }
+  }
   & [data-disclosure-row] { font-size:12px; line-height:1.5; border-radius:6px; }
   & [data-step-process-body] { border-radius:6px; }
   & [data-chat-flow-kind] :is(p,li) { line-height:1.6; }
-  & [data-composer-card] { padding-top:10px; gap:8px; box-shadow:none; }
+  & [data-composer-card] { border:1px solid var(--omd-border); border-radius:12px; padding-top:10px; gap:8px; box-shadow:none; }
   & [data-composer-input] { min-height:38px; padding:0 12px; line-height:22px; font-size:var(--dsh-content-font-size,14px); }
   & [data-composer-placeholder] { left:12px; top:0; font-size:14px; }
   & .uV2eYG_row { gap:5px; padding:0 8px 8px; }
   & :is(.uV2eYG_tools,.uV2eYG_modes,.uV2eYG_trailing) { gap:4px; }
   & .uV2eYG_select { font-size:12px; font-weight:400; }
   & .uV2eYG_primary { width:28px; height:28px; border-radius:7px; }
+  & [data-composer-card]:focus-within { border-color:var(--dsw-alias-state-business-primary); }
   & .omaa-preset-chip { border-radius:6px; padding:3px 6px; }
   & [data-sidebar-right-panel][data-sidebar-right-open] { border-radius:8px; background:var(--omd-surface-solid); }
   & .omaa-preset-controls { padding:16px; }

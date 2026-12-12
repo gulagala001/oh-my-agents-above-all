@@ -217,7 +217,15 @@ function ZCodeOutputStyleControls({ settings, state, disabled }) {
   </fieldset>;
 }
 
-export function PresetControls({ settings, getThemeRuntime, compact = false, visible = true, openPanel }) {
+const guidance = {
+  codex: '按行批注改动，再把审阅结果发回本会话。',
+  cursor: '比较代码改动，或从文件检查点预览和恢复。',
+  grok: '定时任务与后台监控由 DSH 运行，结果保留在对话中。',
+  pi: '在历史节点继续，或从任一回合创建分支。',
+  zcode: '在对话中发起工作流，在工作台查看阶段、脚本和产物。',
+};
+
+export function PresetControls({ settings, getThemeRuntime, compact = false, visible = true, openPanel, children }) {
   const state = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
   const runtime = getThemeRuntime();
   const appearanceState = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
@@ -245,6 +253,7 @@ export function PresetControls({ settings, getThemeRuntime, compact = false, vis
     title={`${compactProduct.name} · ${phaseLabel || modeLabel(data?.mode)}${state.error ? ' · 点击重新读取' : activeWorkMode ? ' · OMD ' + activeWorkMode : data?.enhancementActive ? ' · OMD 增强' : ''}`}
     onClick={openPanel}><span className="omaa-preset-chip-name">{compactName}</span>{compactStatus && <small>{compactStatus}</small>}<span className="omaa-preset-chip-chevron" aria-hidden="true">⌄</span></Button> : null;
   const disabled = !product || state.loading || state.saving || Boolean(state.error || data?.running);
+  const memoryDisabled = disabled || data.mode !== 'default' || data.pendingMode;
   const change = patch => { setLocalError(''); void settings.update(patch, state.sessionId).catch(error => {
     if (settings.getSnapshot().sessionId === state.sessionId) setLocalError(error.message);
   }); };
@@ -254,9 +263,9 @@ export function PresetControls({ settings, getThemeRuntime, compact = false, vis
     try { await runtime.setAppearance(event.target.value); if (settings.getSnapshot().sessionId === sessionId) setLocalError(''); }
     catch (error) { if (settings.getSnapshot().sessionId === sessionId) setLocalError(error.message); }
   };
-  const guidance = { codex: '围绕对话实现与审阅代码；行级反馈会发送到当前会话。', grok: '监控与定时任务沿用 DSH 原生后台任务，进度与结果保留在对话中。', cursor: '计划、问答与执行共用对话；文件检查点在下方审阅与恢复。', pi: '保持 Pi 的紧凑执行流程；模型、终端工具与停止操作使用 DSH 原生控制。', zcode: '对话发起工作流；图、Actor、脚本、产物与保存定义在工作台中查看。' };
   return <section className="omaa-preset-controls" data-product={product?.id} data-state={phase} aria-busy={state.loading || state.saving || undefined} aria-label="Oh My Agents Above All 预设设置">
     <header><div className="omaa-preset-heading"><h2>{product?.name ?? 'Oh My Agents Above All'}</h2>{product && <span className="omaa-session-state" data-state={phase}>{phaseLabel || '本会话'}</span>}</div><p>{product ? (data.running ? '正在执行 · 使用对话中的停止按钮，停止后可调整设置。' : guidance[product.id]) : '在新会话中选择 Codex、Grok Build、Cursor、Pi 或 ZCode 预设。'}</p></header>
+    {children}
     {state.loading && <p role="status" className="omaa-help">正在读取会话设置…</p>}
     {state.saving && <p role="status" className="omaa-help">正在保存会话设置…</p>}
     {(!state.loading && state.error || localError || appearanceState.error) && <p role="alert" className="omaa-error">{!state.loading && state.error || localError || appearanceState.error}</p>}
@@ -273,17 +282,10 @@ export function PresetControls({ settings, getThemeRuntime, compact = false, vis
       <label className="omaa-setting-row"><span>会话主题</span><Select aria-label="会话主题" value={state.pendingPatch?.theme ?? data.theme} disabled={disabled} onChange={event => change({ theme: event.target.value })}>
         <option value="product">跟随当前预设</option><option value="host">DSH 默认外观</option><option value="omd" disabled={!data.omdAvailable}>OMD 当前外观</option>
         {themePacks.map(pack => <option key={pack.id} value={pack.id}>{pack.name}</option>)}</Select></label>
-      {(data.theme === 'cursor-cli' || data.theme === 'product' && product.id === 'cursor') && <p className="omaa-help">参考 Cursor IDE / Agents Window 的 Agent 对话布局；明暗颜色沿用当前 DSH，并非官方固定配色。</p>}
-      {product.id === 'zcode' && <ZCodeOutputStyleControls key={state.sessionId} settings={settings} state={state} disabled={disabled}/>}
-      {product.id === 'zcode' && <ZCodeProjectMemoryControls key={`memory:${state.sessionId}`} settings={settings} state={state}
-        disabled={disabled || data.mode !== 'default' || data.pendingMode || !data.projectMemoryAvailable}/>}
-      {product.id === 'zcode' && <ZCodeAgentProfileDirectoryControls key={`agents:${state.sessionId}`} settings={settings} state={state}
-        disabled={disabled || data.mode !== 'default' || data.pendingMode || !data.agentProfileDirectoryAvailable}/>}
-      {product.id === 'zcode' && <ZCodeAgentMemoryControls key={`agent-memory:${state.sessionId}`} settings={settings} state={state}
-        disabled={disabled || data.mode !== 'default' || data.pendingMode || !data.agentMemoryAvailable}/>}
+      {(data.theme === 'cursor-cli' || data.theme === 'product' && product.id === 'cursor') && <p className="omaa-help">Agent 对话布局沿用 DSH 当前配色。</p>}
       <label className="omaa-setting-row"><span>OMD 增强</span><Switch label="OMD 增强" checked={state.pendingPatch?.enhancement ?? Boolean(data.enhancement)} disabled={disabled || !data.omdAvailable}
         onChange={enhancement => change({ enhancement })}/></label>
-      <p className="omaa-help">{data.omdIncompatible ? '当前 OMD 版本缺少兼容接口，请升级兼容 OMD 或使用独立 DSH profile。' : !data.omdAvailable ? 'OMD 增强暂未就绪。请确认已安装并启用 Oh My DSH，再检查状态。' : data.enhancementActive ? 'OMD 增强已启用。' : 'OMD 增强关闭。'}</p>
+      {(!data.omdAvailable || data.omdIncompatible || Boolean(data.enhancement) !== Boolean(data.enhancementActive)) && <p className="omaa-help">{data.omdIncompatible ? '当前 OMD 版本缺少兼容接口，请升级兼容 OMD 或使用独立 DSH profile。' : !data.omdAvailable ? 'OMD 增强暂未就绪。请确认已安装并启用 Oh My DSH，再检查状态。' : data.enhancementActive ? '已选择关闭，当前轮仍在使用增强。' : '已选择开启，当前轮尚未使用增强。'}</p>}
       {!data.omdAvailable && <Button type="button" className="omaa-retry" disabled={state.loading || state.saving} onClick={() => { void settings.refresh(); }}>检查增强状态</Button>}
       <div className="omaa-enhancement-work-mode">
         <label className="omaa-setting-row"><span>增强工作方式</span><Select aria-label="增强工作方式" value={enhancementWorkMode}
@@ -296,7 +298,10 @@ export function PresetControls({ settings, getThemeRuntime, compact = false, vis
           onChange={event => change({ enhancementWorkMode: 'ultra', enhancementWorkSubmode: event.target.value })}>
           {enhancementWorkSubmodes.filter(([value]) => value !== 'team' || data.enhancementTeamAvailable === true).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </Select></label>}
-        <p className="omaa-help">Ultra 会同时开启增强。Workflow 使用工作流，自由按任务选择协作方式。Agent Team 由 DSH 原生开关和界面管理，未开启时隐藏此选项。</p>
+        <p className="omaa-help">{enhancementWorkMode === 'ultra'
+          ? enhancementWorkSubmode === 'workflow' ? '使用工作流组织任务。'
+            : enhancementWorkSubmode === 'team' ? '团队由 DSH 原生 Agent Team 管理。' : '按任务选择协作方式。'
+          : '选择 Ultra 会同时开启 OMD 增强。'}</p>
         {!workModeAvailable(data) ? <p className="omaa-help">当前 OMD 尚未提供兼容的 Ultra 工作方式。</p>
           : data.mode !== 'default' || data.pendingMode ? <p className="omaa-help">进入执行模式后可切换增强工作方式。</p>
           : data.enhancementWorkModePending ? <p role="status" className="omaa-help">{workLabel(enhancementWorkMode, enhancementWorkSubmode)} 已保存，下一轮生效。当前为{activeWorkMode || '普通'}。</p>
@@ -305,6 +310,12 @@ export function PresetControls({ settings, getThemeRuntime, compact = false, vis
     </>}
     <label className="omaa-setting-row"><span>明暗模式</span><Select aria-label="明暗模式" value={runtime.getAppearance()} disabled={appearanceState.appearanceSaving} onChange={appearance}>
       <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></Select></label>
+    {product?.id === 'zcode' && <React.Fragment key={`zcode:${state.sessionId}`}>
+      <ZCodeOutputStyleControls {...{ settings, state, disabled }}/>
+      <ZCodeProjectMemoryControls {...{ settings, state }} disabled={memoryDisabled || !data.projectMemoryAvailable}/>
+      <ZCodeAgentProfileDirectoryControls {...{ settings, state }} disabled={memoryDisabled || !data.agentProfileDirectoryAvailable}/>
+      <ZCodeAgentMemoryControls {...{ settings, state }} disabled={memoryDisabled || !data.agentMemoryAvailable}/>
+    </React.Fragment>}
     {state.error && <Button type="button" className="omaa-retry" disabled={state.loading || state.saving} onClick={() => { void settings.refresh(); }}>重新读取</Button>}
   </section>;
 }

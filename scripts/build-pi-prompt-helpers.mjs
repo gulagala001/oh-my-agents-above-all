@@ -1,3 +1,4 @@
+import { presetInput } from './preset-inputs.mjs';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -20,7 +21,7 @@ async function fixedSource(manifest, path) {
   if (!entry || entry.snapshot !== 'sources/' + path || entry.license !== 'MIT') {
     throw new Error('Fixed Pi source metadata missing or changed: ' + path);
   }
-  const bytes = await readFile(join(presetRoot, entry.snapshot));
+  const bytes = await readFile(presetInput('src/presets/pi/' + entry.snapshot));
   if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256) {
     throw new Error('Fixed Pi source SHA-256 mismatch: ' + path);
   }

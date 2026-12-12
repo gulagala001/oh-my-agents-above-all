@@ -6,6 +6,10 @@ import { cursorReviewOptions, cursorCommentNote, cursorCommentTarget, cursorLine
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fresh = () => ({ version: 1, revision: 0, comments: [], reviewed: [], delivery: null });
+function nextRevision(value) {
+  if (!Number.isSafeInteger(value) || value < 0 || value === Number.MAX_SAFE_INTEGER) throw Error('审阅修订号无效或已达上限，原记录已保留。');
+  return value + 1;
+}
 const conflict = () => Object.assign(Error('批注已在另一窗口更新，请刷新后继续；没有覆盖已有内容。'), { code: 'revision-conflict' });
 const matchesRequest = (source, id) => source?.kind === 'user' && source.rpcId === id;
 const admitted = (agent, session, id) => [...agent.inbox.nextStep, ...agent.inbox.nextTurn].some(message => matchesRequest(message.source, id)) ||
@@ -22,14 +26,14 @@ export function createCursorReview({ directory, hub, gitReview, controller, flus
   async function load(id) {
     try {
       const state = JSON.parse(await readFile(fileFor(id), 'utf8'));
-      if (state.version !== 1 || !Number.isSafeInteger(state.revision) || !Array.isArray(state.comments) || !Array.isArray(state.reviewed)) throw Error('本地审阅记录格式无效，原文件已保留。');
+      if (state.version !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 0 || !Array.isArray(state.comments) || !Array.isArray(state.reviewed)) throw Error('本地审阅记录格式无效，原文件已保留。');
       return state;
     } catch (error) { if (error.code === 'ENOENT') return fresh(); throw error; }
   }
   async function save(id, state) {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const file = fileFor(id), temp = file + '.' + randomUUID() + '.tmp';
-    const updated = { ...state, revision: state.revision + 1 };
+    const updated = { ...state, revision: nextRevision(state.revision) };
     try { await writeFile(temp, JSON.stringify(updated), { flag: 'wx', mode: 0o600 }); await rename(temp, file); }
     finally { await rm(temp, { force: true }); }
     return updated;
@@ -133,7 +137,7 @@ export function createCursorReview({ directory, hub, gitReview, controller, flus
           if (existing && (existing.status !== 'draft' || existing.submittedAt || existing.requestId)) throw Error('已发送的批注保留为历史；请添加新的修改意见。');
           if (!existing && state.comments.length >= cursorCommentLimits.history) throw Error('已保存 200 条批注，请删除不再需要的已解决记录。');
           const anchor = existing ? { target: existing.target, context: existing.context, ...(existing.anchor ? { anchor: existing.anchor } : {}) } : await verifiedTarget(owned, request.target);
-          const comment = { ...existing, ...anchor, id: existing?.id ?? randomUUID(), version: (existing?.version ?? 0) + 1, note,
+          const comment = { ...existing, ...anchor, id: existing?.id ?? randomUUID(), version: nextRevision(existing?.version ?? 0), note,
             status: 'draft', createdAt: existing?.createdAt ?? time, updatedAt: time };
           const comments = existing ? state.comments.map(item => item.id === existing.id ? comment : item) : [...state.comments, comment];
           cursorFeedbackText(comments.filter(item => item.status === 'draft'));
@@ -143,7 +147,7 @@ export function createCursorReview({ directory, hub, gitReview, controller, flus
           const existing = state.comments.find(item => item.id === request.id);
           if (!existing) throw conflict();
           const comments = request.action === 'delete-comment' ? state.comments.filter(item => item.id !== existing.id)
-            : state.comments.map(item => item.id !== existing.id ? item : { ...item, status: request.action === 'resolve-comment' ? 'resolved' : item.requestId || item.submittedAt ? 'submitted' : 'draft', version: item.version + 1, updatedAt: time });
+            : state.comments.map(item => item.id !== existing.id ? item : { ...item, status: request.action === 'resolve-comment' ? 'resolved' : item.requestId || item.submittedAt ? 'submitted' : 'draft', version: nextRevision(item.version), updatedAt: time });
           if (comments.some(item => item.status === 'draft')) cursorFeedbackText(comments.filter(item => item.status === 'draft'));
           return save(id, { ...state, comments });
         }
@@ -160,6 +164,8 @@ export function createCursorReview({ directory, hub, gitReview, controller, flus
         idle(owned, kind === 'feedback' ? 'default' : 'ask');
         const freshDelivery = !state.delivery;
         if (!state.delivery) {
+          // Reserve a revision for admission and a second for its receipt.
+          nextRevision(nextRevision(state.revision));
           const selection = request.commentIds;
           if (selection !== undefined && (!Array.isArray(selection) || !selection.length || selection.length > cursorCommentLimits.drafts || new Set(selection).size !== selection.length || selection.some(id => typeof id !== 'string'))) throw Error('请选择有效的待发送批注。');
           const items = state.comments.filter(item => item.status === 'draft' && !item.requestId && !item.submittedAt && (!selection || selection.includes(item.id)));

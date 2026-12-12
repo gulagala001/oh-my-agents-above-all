@@ -1,3 +1,5 @@
+import { continuable } from '../../host/subagents.mjs';
+import { toolSchemas } from '../../host/tool-view.mjs';
 import { loadProjectAgentProfiles } from './agent-profiles.mjs';
 import { actorPersona, startActivation } from '../../host/subagents.mjs';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +23,7 @@ function renderProfileOutput(value) {
 }
 
 function toolFilter(ctx, agent, profile, mcpSnapshot) {
-  const visible = new Set(ctx.tools.schemas(agent).map(tool => tool.name));
+  const visible = new Set(toolSchemas(ctx, agent).map(tool => tool.name));
   const map = (name, denying = false) => {
     const mapped = aliases[name] ?? (mcpSnapshot?.tools.some(tool => tool.name === name) ? name : undefined);
     if (!mapped || !visible.has(mapped)) throw Error('Profile tool ' + JSON.stringify(name) + ' has no exact visible native mapping.');
@@ -136,7 +138,7 @@ export function installLiteralZCodeProfilePersona(ctx) {
 export function installZCodeProfileDelegation(ctx) {
   return ctx.effect(() => {
     const spawn = ctx.subagents.getProvider('spawn');
-    if (!spawn?.prepareContinuable || typeof ctx.subagents.startActivation !== 'function'
+    if (!continuable(spawn) || typeof ctx.subagents.startActivation !== 'function'
       || !ctx.get('sessionQuery')?.observeSession)
       throw Error('Native profile delegation requires an available continuable spawn provider, literal assembly observation and tool restrictions.');
     const shutdown = new AbortController();
@@ -151,7 +153,8 @@ export function installZCodeProfileDelegation(ctx) {
     const provider = { name: providerName, capabilities: spawn.capabilities,
       inheritsParentContext: spawn.inheritsParentContext,
       ...(spawn.agentRouteDefaults === undefined ? {} : { agentRouteDefaults: spawn.agentRouteDefaults }),
-      prepareContinuable(request) { return spawn.prepareContinuable(request); } };
+      ...(spawn.continuable === true ? { continuable: true }
+        : { prepareContinuable: request => spawn.prepareContinuable(request) }) };
     const unregister = ctx.subagents.registerProvider(provider);
     const noAgentsProvider = { ...provider, name: noAgentsProviderName };
     const unregisterNoAgents = ctx.subagents.registerProvider(noAgentsProvider);

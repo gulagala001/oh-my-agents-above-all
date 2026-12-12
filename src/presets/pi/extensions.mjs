@@ -1,5 +1,7 @@
+import { gitEnvironment } from '../../host/git-environment.mjs';
+import { toolSchemas } from '../../host/tool-view.mjs';
 import { executeNativeTool } from "../../host/native-tool-call.mjs";
-import { appendPluginRecord } from '@deepseek-ai/dsh-session';
+import { appendPluginRecord } from '../../session-api.mjs';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -90,7 +92,7 @@ export function apply(ctx) {
   };
   const owns = agent => ctx.omaa.product(agent.session)?.id === 'pi' && agent.session.header.origin !== 'subagent';
   const visible = (agent, state, toolSet) => {
-    const tools = ctx.tools.schemas(agent, toolSet).filter(tool => !toolNeedsEnhancement(ctx, 'pi', tool.name, agent) || ctx.omaa.enhancementEnabled(agent.session));
+    const tools = toolSchemas(ctx, agent, toolSet).filter(tool => !toolNeedsEnhancement(ctx, 'pi', tool.name, agent) || ctx.omaa.enhancementEnabled(agent.session));
     if (!state.active) return tools;
     const known = new Map(tools.map(tool => [tool.name, tool]));
     return [...state.active].flatMap(name => known.has(name) ? [known.get(name)] : []);
@@ -105,7 +107,7 @@ export function apply(ctx) {
     return { cwd, mode: 'rpc', hasUI: Boolean(ctx.get('userQuestions')),
       isIdle: agent.status === 'idle' && !state.sessionOperation && !state.lifecycleRun?.ending, hasPendingMessages: Boolean(agent.inbox.nextTurn.length || agent.inbox.nextStep.length),
       sessionId: agent.session.id, ...(typeof title === 'string' || title === null ? { sessionName: title } : {}),
-      activeTools: tools.map(t => t.name), allTools: ctx.tools.schemas(agent).map(t => ({ ...t, label: t.name })),
+      activeTools: tools.map(t => t.name), allTools: toolSchemas(ctx, agent).map(t => ({ ...t, label: t.name })),
       commands: ctx.commands.list(agent).map(c => ({ name: c.name, description: c.description ?? '' })), flags: {},
       systemPrompt: state.prompt ?? '', ...(model ? { model } : {}) };
   };
@@ -241,7 +243,7 @@ export function apply(ctx) {
     }
     if (method === 'setActiveTools') {
       if (!Array.isArray(args.names) || args.names.some(n => typeof n !== 'string')) throw Error('工具名单无效');
-      const known = new Set(ctx.tools.schemas(agent).map(t => t.name)); state.active = new Set(args.names.filter(n => known.has(n))); return;
+      const known = new Set(toolSchemas(ctx, agent).map(t => t.name)); state.active = new Set(args.names.filter(n => known.has(n))); return;
     }
     if (method === 'executeTool') {
       if (!exec) throw Error('executeTool 仅能在原生工具回调内调用');
@@ -270,6 +272,7 @@ export function apply(ctx) {
       const confined = policy.mode === 'danger-full-access' ? { argv } : await ctx.sandbox.confine(argv, policy, fused);
       fused.throwIfAborted(); assertOwner(agent, state, context); assertPolicy(agent, state);
       const child = ctx.subprocess.spawn({ argv: confined.argv, cwd,
+        ...(/(?:^|[\\/])git(?:\.exe)?$/i.test(command) ? { env: gitEnvironment } : {}),
         stdio: { stdin: options.input === undefined ? 'ignore' : 'pipe', stdout: 'pipe', stderr: 'pipe' }, graceMs: 500, signal: fused });
       let value, primary, failed = false;
       const tasks = [], failures = [];
@@ -415,7 +418,7 @@ export function apply(ctx) {
     const previouslyActivated = new Set((state.descriptors?.tools ?? []).filter(t => t.defaultActive !== false).map(t => t.name));
     for (const change of changes) change.registry.delete(change.name);
     for (const item of installed) item.registry.set(item.descriptor.name, { descriptor: item.descriptor, dispose: item.dispose });
-    const known = new Set(ctx.tools.schemas(agent).map(t => t.name));
+    const known = new Set(toolSchemas(ctx, agent).map(t => t.name));
     if (state.active) {
       state.active = new Set([...state.active].filter(name => known.has(name)));
       for (const tool of descriptors.tools) if (tool.defaultActive !== false && !previouslyActivated.has(tool.name)) state.active.add(tool.name);
@@ -423,7 +426,13 @@ export function apply(ctx) {
       const inactive = new Set(descriptors.tools.filter(t => t.defaultActive === false).map(t => t.name));
       state.active = new Set([...known].filter(name => !inactive.has(name)));
     }
-    state.descriptors = descriptors; state.events = new Set(descriptors.events);
+    const events = new Set(descriptors.events);
+    if (ctx.tools.setRoot && (events.has('context') || events.has('context_with_system'))) {
+      events.delete('context');
+      events.delete('context_with_system');
+      settings.notify(agent, 'DSH 已冻结模型请求，Pi 的 context 和 context_with_system 回调不可用。其他扩展事件保持启用。', 'warning');
+    }
+    state.descriptors = descriptors; state.events = events;
   }
   function makeState(agent) {
     materializeBoundaryMessages(nativeSession(agent.session));
@@ -468,10 +477,13 @@ export function apply(ctx) {
     if (!state.ownerKey) throw Error('Pi 扩展需要真实原生 Agent scope');
     states.set(state.ownerKey, state); settings.states.set(agent.id, state);
     state.restoreLoop = installPiLoop(agent, {
+      observeStream: () => !!state.guest && ['message_start', 'message_update', 'message_end'].some(name => state.events.has(name)),
       async refreshTools(decision, signal) {
         const changed = state.changedStepTools;
         state.changedStepTools = undefined;
-        if (!changed?.size) return;
+        // Registry hosts freeze each step. Newly registered entries become
+        // available on the next native step, without a second execution lease.
+        if (!changed?.size || !ctx.tools.resolve) return;
         // A startup callback registered tools after the host froze the step.
         // Ask the same native resolver for a new execution lease. Extend the
         // prepared declarations only with the changed, admitted Pi tools.
@@ -702,7 +714,7 @@ export function apply(ctx) {
       ...(type === 'toolcall_end' ? { toolCall: message.content.find(part => part.type === 'toolCall' && part.id === chunk.block.id) } : {}), partial: message } }, signal);
   }
   function loadoutInput(agent, state, toolSet) {
-    const registered = ctx.tools.schemas(agent), declared = visible(agent, state, toolSet);
+    const registered = toolSchemas(ctx, agent), declared = visible(agent, state, toolSet);
     const definitions = new Map((state.descriptors?.tools ?? []).map(tool => [tool.name, tool]));
     const guidelines = promptOptions({ customTools: [...definitions.values()] }).toolGuidelines;
     const describe = tools => tools.map(tool => ({ ...tool, label: definitions.get(tool.name)?.label ?? tool.name }));
@@ -899,7 +911,7 @@ export function apply(ctx) {
         const options = response.systemPromptOptions;
         if (!Array.isArray(options.selectedTools) || options.selectedTools.some(name => typeof name !== 'string')) throw Error('Pi selectedTools 必须是工具名称列表');
         if (!isDeepStrictEqual(options.selectedTools, frame.options.selectedTools)) {
-          const known = new Set(ctx.tools.schemas(context.agent).map(tool => tool.name));
+          const known = new Set(toolSchemas(ctx, context.agent).map(tool => tool.name));
           state.active = new Set(options.selectedTools.filter(name => known.has(name)));
         }
         state.runOptions = options;
@@ -938,7 +950,7 @@ export function apply(ctx) {
       ? { ...message, source: { ...message.source, pi: { ...message.source.pi, runPrompt: { force } } } } : message);
     state.pendingForce = force;
     state.prompt = sections.map(section => section.text).filter(Boolean).join('\n\n');
-    const frozenNames = new Set(ctx.tools.schemas(context.agent, context.toolSet).map(tool => tool.name));
+    const frozenNames = new Set(toolSchemas(ctx, context.agent, context.toolStep ?? context.toolSet).map(tool => tool.name));
     state.changedStepTools = new Set([...state.toolRegistrations]
       .filter(([name, registration]) => originalTools.get(name) !== registration || !frozenNames.has(name)).map(([name]) => name));
     if (!state.changedStepTools.size) state.preparedTools = await prepareLoadout(context.agent, state, context.signal, context.toolSet);

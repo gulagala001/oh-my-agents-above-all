@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, version as esbuildVersion } from 'esbuild';
 import { validationHosts, alignedVersion, splitReleaseVersion } from '../src/host/compatibility.mjs';
 import { runNpmSync } from './npm-runner.mjs';
+import { unpackReport } from './public-files.mjs';
 import { omdBuildMode, omdPackageFiles, reviewedPatchBytes, omdModeMetadata, omdCompatibility } from './host-manifest.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -167,7 +168,7 @@ try {
   manifest.files.push('omaa-compat.json');
   await writeFile(join(staging, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   const dist = resolve(root, options['--out-dir'] ?? 'dist'); await mkdir(dist, { recursive: true });
-  const packed = JSON.parse(runNpmSync(['pack', '--ignore-scripts', '--json', '--pack-destination', dist], { cwd: staging, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] }))[0];
+  const packed = unpackReport(runNpmSync(['pack', '--ignore-scripts', '--json', '--pack-destination', dist], { cwd: staging, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] }));
   for (const entry of packed.files) {
     if (!safePath(entry.path) || entry.path.split('/').some(part => localOnly.has(part)) || entry.path.includes('/.build-')) throw new Error(`Non-release file in packed inventory: ${entry.path}`);
   }

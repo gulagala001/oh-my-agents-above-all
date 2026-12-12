@@ -124,6 +124,15 @@ export async function readAcceptedActorContinuation(ctx, parent, source, signal,
 export function createActorContinuity(ctx, parent) {
   const sources = new Map(), name = CONTINUITY_PROVIDER_PREFIX + randomUUID();
   const spawn = ctx.subagents.getProvider('spawn');
+  if (spawn?.continuable === true && !spawn.prepareContinuable) {
+    // The manager can seed only from the parent. Never silently substitute
+    // that transcript for a validated prefix of another Actor.
+    return {
+      name: 'spawn',
+      attach() { throw new ActorCarryUnavailable('This DSH provider cannot carry a different Actor’s history into a new child.'); },
+      dispose() {},
+    };
+  }
   if (!spawn?.prepareContinuable || !ctx.get('sessionQuery')?.observeSession) throw Error('Native Actor continuity services are unavailable.');
   const provider = { ...spawn, name,
     async prepareContinuable(request) {

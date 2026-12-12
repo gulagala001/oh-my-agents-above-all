@@ -1,5 +1,5 @@
 import { readNativeSession } from '../../host/session-read.mjs';
-import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync, openSync, closeSync, fstatSync, readSync, constants } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, renameSync, rmSync, openSync, closeSync, fstatSync, readSync, constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -84,15 +84,16 @@ function branchMaterial(entries) {
 
 export function apply(ctx) {
   const directory = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'omaa', 'pi-branch-context');
-  const fileFor = id => join(directory, createHash('sha256').update(id).digest('hex') + '.json');
-  const readState = id => {
+  const capsule = id => createHash('sha256').update(id).digest('hex') + '.json';
+  const fileFor = id => join(directory, capsule(id));
+  const readState = (id, file = fileFor(id)) => {
     let value;
     let descriptor, primary, failed = false;
     try {
-      descriptor = openSync(fileFor(id), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      descriptor = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       const before = fstatSync(descriptor), limit = 1024 * 1024;
       if (!before.isFile() || before.size > limit) throw Error('Pi 分支上下文须为不超过 1 MiB 的普通文件');
-      const buffer = Buffer.alloc(limit + 1); let length = 0;
+      const buffer = Buffer.alloc(before.size + 1); let length = 0;
       while (length < buffer.length) { const received = readSync(descriptor, buffer, length, buffer.length - length, null); if (!received) break; length += received; }
       if (length > limit) throw Error('Pi 分支上下文超过 1 MiB');
       const after = fstatSync(descriptor);
@@ -171,24 +172,37 @@ export function apply(ctx) {
       // Ordinary native forks deliberately have no durable source relationship.
       // Pi owns its branch tree in the existing bounded context capsule; retain
       // historical native lineage when no Pi-owned relationship was recorded.
-      const rows = new Map(items.filter(row => row.origin !== 'subagent' && row.cwd === observation.meta.cwd).map(row => {
-        const parentSessionId = readState(row.sessionId).parentSessionId ?? row.parentSessionId;
-        return [row.sessionId, { ...row, ...(parentSessionId ? { parentSessionId } : {}) }];
-      }));
-      let root = id; const seen = new Set();
-      while (rows.get(root)?.parentSessionId && rows.has(rows.get(root).parentSessionId) && !seen.has(root)) { seen.add(root); root = rows.get(root).parentSessionId; }
-      const family = new Set([root]);
-      for (let i = 0; i < rows.size; i++) {
-        let changed = false;
-        for (const row of rows.values()) if (family.has(row.parentSessionId) && !family.has(row.sessionId)) { family.add(row.sessionId); changed = true; }
-        if (!changed) break;
+      // Snapshot names once. Most native sessions have no Pi capsule, so
+      // avoid opening a missing file (and allocating an exception) for each.
+      let files;
+      try { files = new Set(readdirSync(directory).map(name => name.toLowerCase())); }
+      catch (error) { if (error.code === 'ENOENT') files = new Set(); }
+      const rows = new Map();
+      for (const row of items) {
+        if (row.origin === 'subagent' || row.cwd !== observation.meta.cwd) continue;
+        const name = files?.size === 0 ? undefined : capsule(row.sessionId);
+        const parentSessionId = name && (!files || files.has(name)) ? readState(row.sessionId, join(directory, name)).parentSessionId : undefined;
+        rows.set(row.sessionId, parentSessionId ? { ...row, parentSessionId } : row);
       }
-      const branches = [...rows.values()].filter(row => family.has(row.sessionId) && (!row.projections?.values.agentPreset || row.projections.values.agentPreset === 'omaa-pi')).map(row => ({
+      let root = id;
+      const seen = new Set();
+      while (!seen.has(root)) {
+        seen.add(root);
+        const parent = rows.get(root)?.parentSessionId;
+        if (!parent || !rows.has(parent)) break;
+        root = parent;
+      }
+      // Set iteration visits appended ids exactly once, even for cyclic imports.
+      const children = Map.groupBy(rows.values(), row => row.parentSessionId);
+      const family = new Set([root]);
+      for (const parent of family) for (const child of children.get(parent) ?? []) family.add(child.sessionId);
+      const branches = [...rows.values()].filter(row => family.has(row.sessionId) && (!row.projections?.values?.agentPreset || row.projections.values.agentPreset === 'omaa-pi')).map(row => ({
         sessionId: row.sessionId, ...(row.parentSessionId ? { parentSessionId: row.parentSessionId } : {}),
-        title: row.projections?.values.title || (row.sessionId === id ? '当前分支' : row.sessionId), cwd: row.cwd, running: row.running, current: row.sessionId === id,
+        title: row.projections?.values?.title || (row.sessionId === id ? '当前分支' : row.sessionId), cwd: row.cwd, running: row.running, current: row.sessionId === id,
       }));
       const points = pointsOf(observation.events);
       const tree = owner.agent ? await ctx.get('omaaPiExtensions')?.session.inspect(owner.agent, signal) : undefined;
+      assertOwner(id, owner, signal);
       return { sessionId: id, head: headOf(observation.events), branches, points, tree, canFork: !value.running && points.length > 0 };
     },
     async navigate(id, request, signal) {

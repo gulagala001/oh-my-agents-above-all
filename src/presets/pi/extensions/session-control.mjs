@@ -1,5 +1,6 @@
+import { toolSchemas } from '../../../host/tool-view.mjs';
 import { randomUUID } from 'node:crypto';
-import { appendPluginRecord } from '@deepseek-ai/dsh-session';
+import { appendPluginRecord } from '../../../session-api.mjs';
 import { BlockAssembler, CONTEXT_WINDOW_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm';
 import { treeRecord } from './tree-state.mjs';
 import { buildSessionProjection, convertToLlm, commitBoundary, projectBoundaryRequest } from './boundaries.mjs';
@@ -111,7 +112,7 @@ export function createPiSessionControl(ctx, { ensure, history, preview, notify, 
       // reader cannot observe the switch without the accepted summary.
       const data = { leafId: newLeafId, ...(summaryEntry ? { summaryEntry } : {}),
         ...(response.label ?? label ? { labelTarget: summaryEntry?.id ?? targetId, label: response.label ?? label } : {}) };
-      const request = { messages: agent.session.deriveMessages(), tools: ctx.tools.schemas(agent), toolHistory: agent.session.toolHistory() };
+      const request = { messages: agent.session.deriveMessages(), tools: toolSchemas(ctx, agent), toolHistory: agent.session.toolHistory() };
       await projectBoundaryRequest(request, [...agent.session.snapshotEvents(), { type: treeRecord, data, seq: baseHead + 1, time: Date.now() }], adapters(signal));
       signal.throwIfAborted(); assertCurrent(agent, state); if (agent.session.seq !== baseHead) throw conflict();
       appendPluginRecord(agent.session, treeRecord, data);

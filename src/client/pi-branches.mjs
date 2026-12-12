@@ -6,10 +6,10 @@ function requirePi(settings, id, idle = false) {
 }
 
 export function branchTreeRows(branches) {
-  const byId = new Map(branches.map(branch => [branch.sessionId, branch])), rows = [], visited = new Set();
+  const ids = new Set(branches.map(branch => branch.sessionId)), rows = [], visited = new Set();
   const children = new Map();
   for (const branch of branches) {
-    const parent = byId.has(branch.parentSessionId) && branch.parentSessionId !== branch.sessionId ? branch.parentSessionId : null;
+    const parent = ids.has(branch.parentSessionId) && branch.parentSessionId !== branch.sessionId ? branch.parentSessionId : null;
     if (!children.has(parent)) children.set(parent, []);
     children.get(parent).push(branch);
   }
@@ -19,7 +19,8 @@ export function branchTreeRows(branches) {
       const { branch, depth } = pending.pop();
       if (visited.has(branch.sessionId)) continue;
       visited.add(branch.sessionId); rows.push({ ...branch, depth });
-      for (const child of (children.get(branch.sessionId) || []).slice().reverse()) pending.push({ branch: child, depth: depth + 1 });
+      const list = children.get(branch.sessionId);
+      if (list) for (let i = list.length - 1; i >= 0; i--) pending.push({ branch: list[i], depth: depth + 1 });
     }
   };
   for (const branch of children.get(null) || []) walk(branch);
@@ -30,11 +31,12 @@ export function branchTreeRows(branches) {
 }
 
 export function createPiBranches(settings, uiWorkspace, sessions, request = fetch) {
-  let state = { sessionId: settings.getSnapshot().sessionId, data: null, result: null, loading: false, saving: false, editorText: '', treeResult: null, error: '' };
+  let state = { sessionId: settings.getSnapshot().sessionId, data: null, result: null, loading: false, saving: false, treeSaving: false, editorText: '', treeResult: null, error: '' };
   let generation = 0, readController, forkController, disposed = false, productId = settings.getSnapshot().data?.product?.id;
   const listeners = new Set();
   const emit = patch => { state = { ...state, ...patch }; for (const listener of listeners) listener(); };
   const api = async (id, body, signal) => {
+    signal?.throwIfAborted();
     const response = await request(`omaa/api/pi-branches?session=${encodeURIComponent(id)}`, { credentials: 'same-origin', signal,
       ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
     const value = await response.json();
@@ -46,7 +48,7 @@ export function createPiBranches(settings, uiWorkspace, sessions, request = fetc
     if (id === state.sessionId && product === productId) return;
     productId = product;
     readController?.abort(); forkController?.abort(); ++generation;
-    emit({ sessionId: id, data: null, result: null, loading: false, saving: false, editorText: '', treeResult: null, error: '' });
+    emit({ sessionId: id, data: null, result: null, loading: false, saving: false, treeSaving: false, editorText: '', treeResult: null, error: '' });
   });
   return {
     getSnapshot: () => state,
@@ -60,7 +62,8 @@ export function createPiBranches(settings, uiWorkspace, sessions, request = fetc
       try {
         const data = await api(id, undefined, signal);
         if (!signal.aborted && version === generation && settings.getSnapshot().sessionId === id) {
-          const retained = state.result?.partial || state.result?.forkOutcome === 'unknown' ? state.result : null;
+          const pendingBranch = state.result?.sessionId && !data.branches.some(branch => branch.sessionId === state.result.sessionId);
+          const retained = pendingBranch || state.result?.partial || state.result?.forkOutcome === 'unknown' ? state.result : null;
           emit({ data: retained?.forkOutcome === 'unknown' ? { ...data, canFork: false } : data, result: retained,
             loading: false, ...(retained?.message ? { error: retained.message } : {}) });
         }
@@ -77,13 +80,19 @@ export function createPiBranches(settings, uiWorkspace, sessions, request = fetc
       if (disposed) throw Error('Pi 分支视图已关闭。');
       requirePi(settings, expectedId, true);
       if (state.saving || state.loading || !state.data?.tree) throw Error('请先刷新会话树。');
-      const version = ++generation; forkController = new AbortController(); const signal = forkController.signal;
+      const version = ++generation, head = state.data.tree.head; forkController = new AbortController(); const signal = forkController.signal;
       emit({ saving: true, treeSaving: true, error: '' });
       try {
-        const result = await api(expectedId, { action, head: state.data.tree.head, ...options }, signal);
+        const result = await api(expectedId, { ...options, action, head }, signal);
         if (version !== generation || settings.getSnapshot().sessionId !== expectedId) return result;
         emit({ treeResult: result ?? { empty: true }, editorText: result?.editorText ?? '' });
-        const data = await api(expectedId, undefined, signal);
+        let data;
+        try { data = await api(expectedId, undefined, signal); }
+        catch (error) {
+          if (version === generation) emit({ saving: false, treeSaving: false, data: null,
+            error: '已收到操作结果，刷新会话树失败，请刷新后再继续。' + error.message });
+          return result;
+        }
         if (version === generation && settings.getSnapshot().sessionId === expectedId) emit({ data, saving: false, treeSaving: false, treeResult: result ?? { empty: true },
           editorText: result?.editorText ?? '', error: result?.cancelled ? '扩展已取消导航。' : '' });
         return result;
@@ -91,20 +100,25 @@ export function createPiBranches(settings, uiWorkspace, sessions, request = fetc
       finally { if (forkController?.signal === signal) forkController = undefined; }
     },
     async submitTreeText(text, expectedId = state.sessionId) {
+      if (disposed) throw Error('Pi 分支视图已关闭。');
       requirePi(settings, expectedId, true);
-      if (!text.trim() || state.saving) throw Error('请输入要继续的内容。');
+      if (!text.trim() || state.saving || state.loading) throw Error('请输入要继续的内容并等待读写完成。');
+      const version = ++generation;
+      const owns = () => !disposed && version === generation && settings.getSnapshot().sessionId === expectedId;
       emit({ saving: true, error: '' });
       try {
         return await sessions.using(expectedId, { source: 'omaa-pi-tree' }, async reference => {
-          const { session } = await reference.ready; requirePi(settings, expectedId, true);
+          const { session } = await reference.ready;
+          if (!owns()) throw Error('会话已切换，历史输入未发送。');
+          requirePi(settings, expectedId, true);
           if (session.getSnapshot().running) throw Error('会话已经开始运行。');
           const submission = session.beginSubmission({ mode: 'queue', text, attachments: [] });
           try { const result = await session.prompt([{ type: 'text', text }], 'queue', undefined, submission.requestId);
             if (!result.ok || result.value?.accepted !== true) throw Error(result.error?.message || '宿主未接受输入。');
-            if (settings.getSnapshot().sessionId === expectedId) emit({ editorText: '' }); return result;
+            if (owns()) emit({ editorText: '' }); return result;
           } catch (error) { submission.abandon(); throw error; }
         });
-      } finally { if (settings.getSnapshot().sessionId === expectedId) emit({ saving: false }); }
+      } finally { if (owns()) emit({ saving: false }); }
     },
     async fork({ atSeq, withSummary = false } = {}, expectedId = state.sessionId) {
       if (disposed) throw Error('Pi 分支视图已关闭。');
@@ -144,6 +158,6 @@ export function createPiBranches(settings, uiWorkspace, sessions, request = fetc
         throw error;
       } finally { if (forkController?.signal === signal) forkController = undefined; }
     },
-    dispose() { disposed = true; readController?.abort(); forkController?.abort(); ++generation; off(); listeners.clear(); },
+    dispose() { if (disposed) return; disposed = true; readController?.abort(); forkController?.abort(); ++generation; off(); listeners.clear(); },
   };
 }

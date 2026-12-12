@@ -1,3 +1,4 @@
+import { continuable } from '../../host/subagents.mjs';
 import { sessionSchedule } from '../../host/native-schedule.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createUserMessage, boundContextSummary } from '@deepseek-ai/dsh-llm';
@@ -15,17 +16,20 @@ const MAX_CHILD_LOG_BYTES = 4 * 1024 * 1024;
 const FRESH_CHAIN_EVERY = 10;
 const utc = () => new Date(Date.now()).toISOString();
 const reason = text => String(text).slice(0, 512);
-const instant = text => typeof text === 'string' && /^\d{4}-/.test(text)
-  && Number.isFinite(Date.parse(text)) && new Date(Date.parse(text)).toISOString() === text;
+const instant = text => {
+  if (typeof text !== 'string' || !/^\d{4}-/.test(text)) return false;
+  const value = Date.parse(text);
+  return Number.isFinite(value) && new Date(value).toISOString() === text;
+};
 const markerFor = () => `[OMAA GROK DISPATCH ${randomUUID()}]\nThis is an adapter dispatch reference. It contains no task instructions. If the owning adapter is unavailable, report that scheduled dispatch is unavailable and do not infer a task.`;
 const relayReference = (owner, occurrenceAt) => continuationReference(owner) + '\nScheduled occurrence: ' + occurrenceAt;
 function isScheduleRelay(input, parentId, reference) {
-  return input.source.kind === 'agent-message' && input.source.form === 'relay' && input.source.senderSessionId === parentId
-    && input.content.length === 2 && input.content[1].type === 'text' && input.content[1].text === reference;
+  return input?.source?.kind === 'agent-message' && input.source.form === 'relay' && input.source.senderSessionId === parentId
+    && Array.isArray(input.content) && input.content.length === 2 && input.content[1]?.type === 'text' && input.content[1].text === reference;
 }
 const scheduleIdentity = service => sessionSchedule(service);
 const ownKeys = (row, names) => row && typeof row === 'object' && !Array.isArray(row)
-  && Object.keys(row).sort().join(',') === [...names].sort().join(',');
+  && Object.keys(row).length === names.length && names.every(key => Object.hasOwn(row, key));
 const validRow = row => ownKeys(row, ['schedule_id', 'occurrence_at', 'reminder_prompt'])
   && typeof row.schedule_id === 'string' && row.schedule_id.length > 0 && row.schedule_id.length <= 512
   && instant(row.occurrence_at) && typeof row.reminder_prompt === 'string';
@@ -61,8 +65,8 @@ function iterationPrompt(owner, priorSummary, fallback) {
 // Only actual native Schedule attribution plus the exact fixed framing enters
 // this parser. User text resembling that framing grants no scheduler authority.
 export function parseGrokScheduleDue(message) {
-  if (message?.source?.kind !== 'schedule' || message.content?.length !== 1
-    || message.content[0].type !== 'text' || typeof message.content[0].text !== 'string') return;
+  if (message?.source?.kind !== 'schedule' || !Array.isArray(message.content) || message.content.length !== 1
+    || message.content[0]?.type !== 'text' || typeof message.content[0].text !== 'string') return;
   const text = message.content[0].text;
   if (Buffer.byteLength(text) > MAX_FRAME_BYTES) return;
   const lines = text.split('\n');
@@ -688,7 +692,7 @@ export function createGrokScheduleRuntime(ctx, hub, records) {
         else checkGrant(origin.grant, agent);
         check(agent, currentPolicy); signal.throwIfAborted();
         const subagents = optional(agent, 'subagents'), provider = subagents?.getProvider?.('spawn');
-        if (typeof subagents?.startActivation !== 'function' || typeof provider?.prepareContinuable !== 'function' || provider.inheritsParentContext !== false)
+        if (typeof subagents?.startActivation !== 'function' || !continuable(provider) || provider.inheritsParentContext !== false)
           throw Error('Native fresh controlled child activation is unavailable.');
         const choice = await chooseChain(agent, owner, currentPolicy, subagents, signal);
         check(agent, currentPolicy); signal.throwIfAborted();

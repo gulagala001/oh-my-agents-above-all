@@ -10,11 +10,19 @@ const initial = (id, product) => ({ sessionId: id, options: { scope: product ===
 const instances = new WeakMap();
 
 export function createCursorReviewState(settings, request = fetch, product = 'cursor') {
-  let state = initial(settings.getSnapshot().sessionId, product), generation = 0, metadataTicket = 0, reader, notesReader, editorRequest, disposed = false, pendingOpen;
+  let state = initial(settings.getSnapshot().sessionId, product), generation = 0, metadataReader, reader, notesReader, editorRequest, disposed = false, pendingOpen;
   const listeners = new Set();
   const emit = patch => { state = { ...state, ...patch }; for (const listener of listeners) listener(); };
+  const admit = id => {
+    if (disposed) throw Error('审阅已关闭，请重新打开。');
+    return assertCursorReview(settings, id, product);
+  };
+  const acceptNotes = notes => state.notes && state.notes.revision > notes.revision ? state.notes : notes;
+  const cancelReads = () => { reader?.abort(); notesReader?.abort(); metadataReader?.abort(); editorRequest?.abort(); };
   const owns = (id, ticket) => !disposed && generation === ticket && settings.getSnapshot().sessionId === id && settings.getSnapshot().data?.product?.id === product;
   async function api(id, query = {}, body, signal, route = product + '-review') {
+    signal?.throwIfAborted();
+    admit(id);
     const params = new URLSearchParams({ session: id });
     for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value));
     const response = await request(`omaa/api/${route}?${params}`, { credentials: 'same-origin', signal,
@@ -24,16 +32,16 @@ export function createCursorReviewState(settings, request = fetch, product = 'cu
     return value;
   }
   async function refreshNotes() {
-    const id = state.sessionId, ticket = generation; assertCursorReview(settings, id, product);
+    const id = state.sessionId, ticket = generation; admit(id);
     notesReader?.abort(); notesReader = new AbortController(); const signal = notesReader.signal;
     emit({ notesLoading: true });
     try {
       const notes = await api(id, { kind: 'notes' }, undefined, signal);
-      if (!signal.aborted && owns(id, ticket)) emit({ notes, notesLoading: false });
+      if (!signal.aborted && owns(id, ticket)) emit({ notes: acceptNotes(notes), notesLoading: false });
     } catch (error) { if (!signal.aborted && owns(id, ticket)) emit({ notesLoading: false, error: error.message, errorCode: error.code || '' }); }
   }
   async function open(input = pendingOpen ?? { ...state.options, path: state.detail?.diff?.path }) {
-    const id = state.sessionId, ticket = generation; assertCursorReview(settings, id, product);
+    const id = state.sessionId, ticket = generation; admit(id);
     const options = cursorReviewOptions(input);
     if (state.writing) { pendingOpen = options; return; }
     pendingOpen = undefined;
@@ -50,7 +58,7 @@ export function createCursorReviewState(settings, request = fetch, product = 'cu
     } catch (error) { if (!signal.aborted && owns(id, ticket)) emit({ reading: false, error: error.message, errorCode: error.code || '', ...(error.code === 'revision-conflict' ? { summary: null, detail: null } : {}) }); }
   }
   async function select(path) {
-    const id = state.sessionId, ticket = generation; assertCursorReview(settings, id, product);
+    const id = state.sessionId, ticket = generation; admit(id);
     if (state.writing) throw Error('请等待文件或批注保存完成。');
     if (!state.summary?.files.some(file => file.path === path)) throw Error('请选择当前比较中的文件。');
     reader?.abort(); reader = new AbortController(); const signal = reader.signal;
@@ -61,15 +69,17 @@ export function createCursorReviewState(settings, request = fetch, product = 'cu
     } catch (error) { if (!signal.aborted && owns(id, ticket)) emit({ reading: false, error: error.message, errorCode: error.code || '', ...(error.code === 'revision-conflict' ? { summary: null } : {}) }); }
   }
   async function metadata() {
-    const id = state.sessionId, ticket = generation, requestTicket = ++metadataTicket; assertCursorReview(settings, id, product);
-    const results = await Promise.allSettled([api(id, { kind: 'references' }), api(id, { kind: 'turns' }), api(id, { kind: 'editors' })]);
-    if (!owns(id, ticket) || requestTicket !== metadataTicket) return;
+    const id = state.sessionId, ticket = generation; admit(id);
+    metadataReader?.abort(); metadataReader = new AbortController();
+    const { signal } = metadataReader;
+    const results = await Promise.allSettled(['references', 'turns', 'editors'].map(kind => api(id, { kind }, undefined, signal)));
+    if (signal.aborted || !owns(id, ticket)) return;
     emit({ editors: results[2].status === 'fulfilled' ? results[2].value.editors : [], refs: results[0].status === 'fulfilled' ? results[0].value.refs : [],
       currentBranch: results[0].status === 'fulfilled' ? results[0].value.current : '',
       turns: results[1].status === 'fulfilled' ? results[1].value.turns : [] });
   }
   async function openEditor(input) {
-    const id = state.sessionId, ticket = generation; assertCursorReview(settings, id, product);
+    const id = state.sessionId, ticket = generation; admit(id);
     if (state.openingEditor) throw Error('正在请求编辑器定位，请稍候。');
     editorRequest = new AbortController(); const signal = editorRequest.signal;
     emit({ openingEditor: true, editorResult: null, error: '', errorCode: '' });
@@ -83,12 +93,14 @@ export function createCursorReviewState(settings, request = fetch, product = 'cu
     }
   }
   async function update(patch) {
-    const id = state.sessionId, ticket = generation; assertCursorReview(settings, id, product);
+    const id = state.sessionId, ticket = generation; admit(id);
     if (state.writing || state.notesLoading || !state.notes) throw Error('请等待批注加载或保存完成。');
+    const revision = state.notes.revision;
     emit({ writing: true, error: '', errorCode: '' });
     try {
-      const notes = await api(id, {}, { ...patch, revision: state.notes.revision });
-      if (owns(id, ticket)) { emit({ notes, writing: false }); if (pendingOpen) await open(pendingOpen); }
+      if (!owns(id, ticket)) throw Error('会话已切换，请重新打开对应的审阅。');
+      const notes = await api(id, {}, { ...patch, revision });
+      if (owns(id, ticket)) { emit({ notes: acceptNotes(notes), writing: false }); if (pendingOpen) await open(pendingOpen); }
       return notes;
     } catch (error) {
       if (owns(id, ticket)) {
@@ -100,7 +112,7 @@ export function createCursorReviewState(settings, request = fetch, product = 'cu
     }
   }
   async function mutate(path, action, hunk) {
-    const id = state.sessionId, ticket = generation, current = assertCursorReview(settings, id, product);
+    const id = state.sessionId, ticket = generation, current = admit(id);
     if (product !== 'codex' || current.loading || current.saving || current.error || current.data.running || current.data.pendingMode || current.data.mode !== 'default') throw Error('请在停止运行的执行模式下操作。');
     if (state.reading || state.writing || !state.summary) throw Error('请等待读取或保存完成。');
     const summary = state.summary;
@@ -108,6 +120,7 @@ export function createCursorReviewState(settings, request = fetch, product = 'cu
     if (!allowed?.includes(action) || hunk !== undefined && state.detail?.diff?.path !== path) throw Error('此比较不支持该文件操作。');
     emit({ writing: true, error: '', errorCode: '' });
     try {
+      if (!owns(id, ticket)) throw Error('会话已切换，请重新打开对应的审阅。');
       const result = await api(id, {}, { scope: summary.scope, ...(summary.ref ? { ref: summary.ref } : {}), revision: summary.revision, path, action,
         ...(hunk === undefined ? {} : { hunk }) }, undefined, 'git-review');
       if (owns(id, ticket)) { emit({ summary: result.summary, detail: null, writing: false }); await open(pendingOpen ?? { ...state.options, path }); }
@@ -123,12 +136,12 @@ export function createCursorReviewState(settings, request = fetch, product = 'cu
   }
   const off = settings.subscribe(() => {
     const current = settings.getSnapshot();
-    if (current.sessionId === state.sessionId && (current.data?.product?.id === product || current.loading)) return;
-    ++generation; pendingOpen = undefined; reader?.abort(); notesReader?.abort(); editorRequest?.abort(); emit(initial(current.sessionId, product));
+    if (current.sessionId === state.sessionId && current.data?.product?.id === product) return;
+    ++generation; pendingOpen = undefined; cancelReads(); emit(initial(current.sessionId, product));
   });
   return { getSnapshot: () => state, subscribe: callback => { listeners.add(callback); return () => listeners.delete(callback); },
     product, open, select, metadata, refreshNotes, update, openEditor, mutate,
-    dispose() { disposed = true; ++generation; off(); reader?.abort(); notesReader?.abort(); editorRequest?.abort(); listeners.clear(); } };
+    dispose() { if (disposed) return; disposed = true; ++generation; off(); cancelReads(); listeners.clear(); } };
 }
 
 export function cursorReviewFor(settings, product = 'cursor') {
@@ -147,9 +160,23 @@ export async function submitCursorReview(settings, store, action, extra = {}, ex
   if (current.data.mode !== mode) await settings.update({ mode }, id);
   const confirmed = assertCursorReview(settings, id, product);
   if (confirmed.loading || confirmed.saving || confirmed.error || confirmed.data.mode !== mode || confirmed.data.pendingMode || confirmed.data.running) throw Error('会话模式尚未确认，未发送审阅请求。');
-  return store.update({ action, ...extra });
+  return store.update({ ...extra, action });
 }
 
-export function cursorReviewed(notes, summary, path) {
-  return Boolean(summary && notes?.reviewed.some(item => item.root === summary.root && item.scope === summary.scope && item.revision === summary.revision && item.path === path));
+// One pass per snapshot. A reviewed path or line from another comparison
+// cannot mark the current file, even when both paths have the same spelling.
+export function reviewMarks(notes, summary, path) {
+  const reviewed = new Set(), counts = {};
+  let reviewedCount = 0;
+  if (summary && notes) {
+    const matches = row => row.root === summary.root && row.scope === summary.scope && row.revision === summary.revision;
+    for (const row of notes.reviewed ?? []) if (matches(row)) reviewed.add(row.path);
+    for (const file of summary.files) if (reviewed.has(file.path)) reviewedCount++;
+    for (const { target, status } of notes.comments ?? []) {
+      if (status === 'resolved' || target.path !== path || !matches(target)) continue;
+      const key = target.side + ':' + target.line;
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+  }
+  return { reviewed, reviewedCount, counts };
 }

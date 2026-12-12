@@ -11,8 +11,7 @@ import { validationHosts as currentValidationHosts, alignedVersion, splitRelease
 const validationHosts = currentValidationHosts.filter(row => !row.validationPending);
 let archiveRoot, createArchivedUpdates;
 before(async () => {
-  // Historical pair tests use their own complete policy. The pending a2 build
-  // must not admit old SDKs or invent a reviewed a2 OMD release baseline.
+  // Historical pair tests use a separate, bounded compatibility policy.
   archiveRoot = await mkdtemp(join(tmpdir(), 'omaa-update-archive-'));
   await mkdir(join(archiveRoot, 'src/host'), { recursive: true });
   for (const path of ['src/updates.mjs', 'src/host/compatibility.mjs']) await cp(new URL('../' + path, import.meta.url), join(archiveRoot, path));
@@ -23,9 +22,19 @@ before(async () => {
 });
 after(async () => { if (archiveRoot) await rm(archiveRoot, { recursive: true, force: true }); });
 
-test('the pending a2 SDK build rejects old hosts before any update request or native installation', () => {
-  for (const hostVersion of ['0.2.0-rc.2', '0.2.1-alpha.1']) assert.throws(() => createUpdates({ hostVersion,
-    fetchImpl: () => { throw Error('Unexpected network request'); }, getManager: () => { throw Error('Unexpected native installation'); } }), /兼容范围/);
+test('valid host versions can inspect updates without a request or an invented release pairing', () => {
+  const create = hostVersion => createUpdates({ hostVersion,
+    fetchImpl: () => assert.fail('Unexpected network request'), getManager: () => assert.fail('Unexpected native installation') });
+  for (const hostVersion of ['0.2.0-rc.2', '0.2.1-alpha.1', '0.3.0', '9.1.3-beta.8', '42.0.0']) {
+    const service = create(hostVersion);
+    const view = service.snapshot();
+    assert.equal(view.hostVersion, hostVersion);
+    assert.equal(view.updateAvailable, false);
+    assert.equal(view.latestOmdVersion, null);
+    assert.equal(view.checkedAt, null);
+    service.close();
+  }
+  for (const invalid of ['v1.0.0', '0.3', '*', '', '01.0.0', null]) assert.throws(() => create(invalid), /兼容范围/);
 });
 
 const repo = 'gulagala001/oh-my-agents-above-all';

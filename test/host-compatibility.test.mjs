@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, stat, realpath } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { installedHost, packageEvidence, fixtureEnvironment, until, textReply, toolReply } from './fixtures/installed-host.mjs';
+import { installedHost, nativeComputerUse, packageEvidence, fixtureEnvironment, until, textReply, toolReply } from './fixtures/installed-host.mjs';
 
 // Opt in with OMAA_HOST_MATRIX=1, OMAA_HOST_CLI, OMAA_HOST_VERSION,
 // OMAA_HOST_PACKAGE and OMAA_HOST_BROWSER (an isolated CFT executable).
@@ -40,7 +40,7 @@ async function verifyInstalled(f, artifact, capture = () => {}) {
     for (const [name, row] of Object.entries(peers)) {
       const label = owner + ' -> ' + name;
       assert.equal(row.pluginVersion, row.hostVersion, label + ' resolved a different SDK version');
-      if (artifact.name === 'trisoul_x' && name === '@deepseek-ai/schemastery' && row.pluginPath !== row.hostPath) {
+      if (artifact.name === f.evidence.omdArtifact?.name && name === '@deepseek-ai/schemastery' && row.pluginPath !== row.hostPath) {
         const chain = installed.utilityDependencyChains?.[name];
         assert(chain?.length, 'OMD utility exception requires a proved ordinary dependency chain');
         assert.equal(chain.at(-1).targetManifest, row.pluginPath);
@@ -184,7 +184,12 @@ async function nativeCycles(f, sessions, enhancement = false) {
   return result;
 }
 
-test('explicit real host and packed OMAA compatibility matrix', { timeout: 600000 }, async t => {
+// The standalone lifecycle and each installation order start a fresh host.
+// Keep the original per-scenario budget for all three independent runs.
+const scenarioTimeout = 600000;
+test('explicit real host and packed OMAA compatibility matrix', {
+  timeout: scenarioTimeout * (process.env.OMAA_HOST_OMD_PACKAGE ? 3 : 1),
+}, async t => {
   if (!enabled) { t.skip('Set OMAA_HOST_MATRIX=1 and explicit CLI, host version, tgz and CFT paths to run real host acceptance.'); return; }
   const report = { schema: 1, startedAt: new Date().toISOString(), platform: process.platform, arch: process.arch, stages: [], coexistence: [], status: 'running' };
   let stage = 'configuration';
@@ -237,7 +242,7 @@ test('explicit real host and packed OMAA compatibility matrix', { timeout: 60000
       assert.deepEqual([...tools(payload)].sort(), report.stages.find(row => row.name === 'native-baseline').evidence.tools);
       assertEmpty(await f.exemptions()); await f.stop(); assert.deepEqual(f.errors, []); return { nativeToolsRestored: true };
     });
-    for (const order of ['omd-first', 'omaa-first']) await t.test('actual packed coexistence ' + order, { skip: !config.omdPackagePath && 'No OMAA_HOST_OMD_PACKAGE supplied; coexistence was not verified.' }, async sub => {
+    for (const order of ['omd-first', 'omaa-first']) await t.test('actual packed coexistence ' + order, { timeout: scenarioTimeout, skip: !config.omdPackagePath && 'No OMAA_HOST_OMD_PACKAGE supplied; coexistence was not verified.' }, async sub => {
       stage = 'coexistence-' + order;
       const sdkEvidence = {};
       try {
@@ -256,7 +261,10 @@ test('explicit real host and packed OMAA compatibility matrix', { timeout: 60000
         assert.equal((await co.api(id, { enhancement: true })).value.enhancementActive, true);
         const from = co.requests.length; await co.prompt(id, 'HOST_COEXIST_ON_' + product.id);
         const payload = request(co, 'HOST_COEXIST_ON_' + product.id, from);
-        for (const name of ['computer_use', 'computer_use_reset', 'codegraph_index']) assert(tools(payload).has(name), product.id + ' enhancement missing ' + name);
+        const active = tools(payload);
+        for (const name of ['computer_use', 'computer_use_reset'])
+          assert.equal(active.has(name), !nativeComputerUse(co.evidence.omdArtifact), product.id + ' provider ownership of ' + name);
+        assert(active.has('codegraph_index'), product.id + ' enhancement missing codegraph_index');
         enabledChecks.push({ preset: product.id, enhancementActive: true, tools: [...tools(payload)].sort() });
       }
       const enhancedNative = await nativeCycles(co, ids, true);

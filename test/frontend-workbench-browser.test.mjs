@@ -2,21 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { preparePresetInputs } from '../scripts/preset-inputs.mjs';
+import { zcodeClientInputs } from '../scripts/zcode-client-inputs.mjs';
 import { createHash } from 'node:crypto';
 import { build } from './fixtures/client-build.mjs';
 import { chromium } from 'playwright';
 
-const root = new URL('../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../', import.meta.url));
 const evidence = resolve(process.env.OMAA_UI_EVIDENCE_DIR ?? '.local/frontend-components');
 const cssFiles = ['ui.css', 'preset-controls.css', 'workbench.css'];
-const graphAliases = JSON.parse(await readFile(new URL('../scripts/zcode-graph-ui-aliases.json', import.meta.url), 'utf8'));
-const alias = Object.fromEntries([
-  ['@/ErrorBoundary.js', 'src/client/zcode-artifact-primitives.jsx'],
-  ['@/components/lib/utils.js', 'src/presets/zcode/sources/upstream/packages/ui/src/components/lib/utils.ts'],
-  ['@/components/ui/chart.js', 'src/presets/zcode/sources/upstream/packages/ui/src/components/ui/chart.tsx'],
-  ...['apply', 'spec', 'palette', 'parts'].map(name => ['@/app-shell/workflow-artifacts/presets/' + name + '.js', 'src/presets/zcode/sources/upstream/packages/ui/src/app-shell/workflow-artifacts/presets/' + name + (name === 'parts' ? '.tsx' : '.ts')]),
-  ...Object.entries(graphAliases),
-].map(([key, path]) => [key, root + path]));
+await preparePresetInputs();
 const bundle = await build({ stdin: { resolveDir: root, contents: `
   export { PresetControls } from './src/client/preset-controls.jsx';
   export { CheckpointControls } from './src/client/checkpoint-controls.jsx';
@@ -25,14 +21,11 @@ const bundle = await build({ stdin: { resolveDir: root, contents: `
   export { ZCodeWorkflows } from './src/client/zcode-workflows.jsx';
   export { createThemeRuntime } from './src/client/themes/runtime.mjs';
   export { products } from './src/shared/products.mjs';
-  export { default as adapterCss } from './src/client/themes/shared/adapter.css';
-  export { default as codexCss } from './src/client/themes/shared/codex-layout.css';
-  export { default as cursorCss } from './src/client/themes/cursor-agent.css';
-  export { default as responsiveCss } from './src/client/themes/responsive.css';
+  export { adapterCss, layouts, shellCss } from './src/client/themes/styles.mjs';
   export { default as React } from 'react';
   export { createRoot } from 'react-dom/client'; export { flushSync } from 'react-dom';
-` }, bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'frontendFixture', target: 'es2022', alias,
-  plugins: [{ name: 'css-text', setup(builder) { builder.onLoad({ filter: /\.css$/ }, async args => ({ contents: `export default ${JSON.stringify(await readFile(args.path, 'utf8'))}`, loader: 'js' })); } }],
+` }, bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'frontendFixture', target: 'es2022',
+  ...zcodeClientInputs,
 });
 
 test('five product components retain themes, fit narrow workbenches and recover settings without claiming native execution', { timeout: 60000 }, async t => {
@@ -45,7 +38,7 @@ test('five product components retain themes, fit narrow workbenches and recover 
   await page.addStyleTag({ content: (await Promise.all(cssFiles.map(name => readFile(root + 'src/client/' + name, 'utf8')))).join('\n') });
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
   await page.evaluate(() => {
-    const { React, createRoot, flushSync, PresetControls, CheckpointControls, PiBranches, PiExtensions, ZCodeWorkflows, createThemeRuntime, products, adapterCss, codexCss, cursorCss, responsiveCss } = frontendFixture;
+    const { React, createRoot, flushSync, PresetControls, CheckpointControls, PiBranches, PiExtensions, ZCodeWorkflows, createThemeRuntime, products, adapterCss, layouts, shellCss } = frontendFixture;
     let state = { sessionId: 'fixture', data: null, loading: false, saving: false, error: '' }, appearance = 'light';
     const listeners = new Set(), themeListeners = new Set(), actions = [];
     const emit = () => flushSync(() => { for (const fn of listeners) fn(); });
@@ -56,7 +49,7 @@ test('five product components retain themes, fit narrow workbenches and recover 
       tag.textContent = ['light','dark'].map(mode => `html[data-appearance="${mode}"]{${Object.entries(tokens).map(([key, value]) => `${key}:${value[mode]}`).join(';')}}`).join('\n');
       document.head.append(tag); return () => tag.remove();
     } };
-    const runtime = createThemeRuntime({ theme, on: (name, fn) => { themeListeners.add(fn); return () => themeListeners.delete(fn); }, configForms: { get: () => ({ getSnapshot: () => ({ mode: 'file' }), set: async (key, value) => { appearance = value; for (const fn of themeListeners) fn(theme.getTheme()); return true; } }) } }, settings, adapterCss, { 'codex-desktop': codexCss, 'cursor-agent': cursorCss }, responsiveCss);
+    const runtime = createThemeRuntime({ theme, on: (name, fn) => { themeListeners.add(fn); return () => themeListeners.delete(fn); }, configForms: { get: () => ({ getSnapshot: () => ({ mode: 'file' }), set: async (key, value) => { appearance = value; for (const fn of themeListeners) fn(theme.getTheme()); return true; } }) } }, settings, adapterCss, layouts, shellCss);
     const sidebarRight = { mounted: { getSnapshot: () => state.sessionId, subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); } }, openResourceIn: (...args) => actions.push(args), openResource: value => actions.push(value) };
     const sessions = { refresh: async () => {}, list: { getSnapshot: () => ({ byId: {} }) } }, uiWorkspace = { openSession: value => actions.push(value) };
     window.fetch = async (target, options = {}) => {

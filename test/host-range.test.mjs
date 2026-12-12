@@ -3,13 +3,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { alignedVersion, supportsHostVersion, splitReleaseVersion, compareFeatures, validationHosts } from '../src/host/compatibility.mjs';
 
-test('each SDK build admits only its exact host', () => {
+test('pinned build inputs and runtime host admission are independent', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const host = manifest.devDependencies['@deepseek-ai/dsh'];
   assert(supportsHostVersion(host));
-  for (const version of ['0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.0-rc.3', '0.2.0', '0.2.1-alpha.1', '0.2.1-alpha.2', '0.2.1-alpha.3', '0.3.0', 'latest', 'v0.2.1-alpha.3']) if (version !== host) assert(!supportsHostVersion(version), version);
+  assert.equal(manifest.engines.dsh, '*');
+  for (const version of ['0.2.2-rc.5', '0.3.0-alpha.1', '0.4.0-beta.1', '1.0.0']) assert(supportsHostVersion(version), version);
+  for (const value of ['latest', 'v0.3.0-alpha.1', '0.3', null]) assert(!supportsHostVersion(value));
   assert.equal(splitReleaseVersion(manifest.version).host, host);
-  for (const [name, version] of Object.entries(manifest.peerDependencies)) if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(version, host, name);
+  for (const [name, version] of Object.entries(manifest.peerDependencies)) {
+    if (!name.startsWith('@deepseek-ai/dsh-')) continue;
+    if (version === '*' || !version.includes(' || ')) assert(manifest.peerDependenciesMeta[name].optional, name);
+    else assert.deepEqual(version.split(' || '), [host, '0.3.0-alpha.1'], name);
+  }
 });
 
 test('release syntax accepts new host generations and preserves formal/prerelease prefixes', () => {

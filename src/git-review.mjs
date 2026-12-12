@@ -1,3 +1,4 @@
+import { gitEnvironment } from './host/git-environment.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
@@ -28,7 +29,7 @@ async function git(cwd, args, { input, allowDifference = false, bytes = false, m
   const command = [program, '--literal-pathspecs', '--no-optional-locks', '-c', 'core.quotePath=false', '-c', 'core.pager=cat', '-c', 'core.fsmonitor=false', '-c', 'diff.suppressBlankEmpty=false', '-C', cwd, ...args];
   const confined = policy.mode === 'danger-full-access' ? { argv: command } : await executor.sandbox.confine(command, policy, signal);
   if (mutation && (executor.policy?.mode !== policy.mode || executor.policy?.workspaceRoot !== policy.workspaceRoot)) fail('READ_ONLY', '宿主权限或会话模式已变化，请刷新后操作');
-  const child = executor.subprocess.spawn({ argv: confined.argv, cwd, env: { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }, stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }, graceMs: 500, signal });
+  const child = executor.subprocess.spawn({ argv: confined.argv, cwd, env: gitEnvironment, stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }, graceMs: 500, signal });
   child.stdin?.on('error', () => {}); child.stdin?.end(input);
   const collect = async (stream, max) => { const chunks = []; let count = 0; for await (const chunk of stream) { count += chunk.length; if (count > max) { child.terminate(); fail('REVIEW_TOO_LARGE', 'Git 输出超过大小限制，请缩小比较范围'); } chunks.push(chunk); } return Buffer.concat(chunks); };
   const [outcome, stdout, stderr] = await Promise.all([child.done, collect(child.stdout, MAX_OUTPUT), collect(child.stderr, 65536)]);

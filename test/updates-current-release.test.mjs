@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createUpdates } from '../src/updates.mjs';
 
-const hostVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).engines.dsh;
+const hostVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).devDependencies['@deepseek-ai/dsh'];
 const otherHost = hostVersion === '0.2.1-rc.2' ? '0.2.1-rc.1' : '0.2.1-rc.2';
 const version = `${hostVersion}.omaa.0.15.3`, omdVersion = `${hostVersion}.omd.0.100.0`;
 const sha256 = 'a'.repeat(64), sourceCommit = 'b'.repeat(40);

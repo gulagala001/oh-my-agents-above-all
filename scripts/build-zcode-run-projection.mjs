@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import ts from 'typescript';
 const root = fileURLToPath(new URL('../', import.meta.url));
-const snapshots = join(root, 'src/presets/zcode/sources/upstream-3.15.1');
+const snapshots = join(inputRoot, 'src/presets/zcode/sources/upstream-3.15.1');
 const COMMIT = 'aac4755666d09fdcd70272fcf063c077a639015f';
 const caps = 'apps/zcode-cli/packages/contracts/src/tools/create-workflow.ts';
 function constants(source,predicate){const parsed=ts.createSourceFile('fixed.ts',source,ts.ScriptTarget.Latest,true);return parsed.statements.filter(s=>ts.isVariableStatement(s)&&s.declarationList.declarations.every(d=>ts.isIdentifier(d.name)&&predicate(d.name.text))).map(s=>s.getFullText(parsed)).join('\n');}

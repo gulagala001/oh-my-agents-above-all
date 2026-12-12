@@ -28,6 +28,21 @@ async function expectMode(f, sessionId, mode) {
   try { await until(async () => { observed = await observer(f, sessionId); return observed.controller && observed.mode === mode; }); }
   catch (error) { throw new Error('Expected workflow mode ' + mode + ', observed ' + JSON.stringify(observed), { cause: error }); }
 }
+async function savedProfile(f) {
+  return JSON.parse(await readFile(join(f.home, 'profiles', 'omaa-fixture', 'package.json'), 'utf8'));
+}
+
+async function setOmd(f, t, enabled) {
+  const result = await f.call('pluginManager/setBundleEnabled', { name: 'oh-my-dsh', enabled });
+  assert(!result.error, JSON.stringify(result));
+  assert.equal(result.enabled, enabled);
+  assert.equal((await savedProfile(f)).dsh.profile.bundles.includes('oh-my-dsh'), enabled);
+  if (result.application === 'restart-required') {
+    t.diagnostic('Restarting isolated profile after bundle change (' + result.restartReason + ')');
+    await f.stop(15000); await f.boot();
+  } else assert.equal(result.application, 'applied');
+}
+
 async function addObserver(f) {
   // The hot native Plugin Manager runs pnpm in this profile, independently of
   // the CLI's --store-dir flag. pnpm 11 reads storeDir from workspace YAML,
@@ -99,15 +114,13 @@ test('actual OMD hot disable, enable and uninstall preserve bases and restore re
     omaa: f.evidence.artifact.sha256, omd: f.evidence.omdArtifact.sha256, isolation: f.evidence.isolation }));
   await f.installOmd(); await f.install();
   await profilePatch(f, [await addObserver(f)]); await f.boot();
-  const initiallyDisabled = await f.call('pluginManager/setBundleEnabled', { name: 'oh-my-dsh', enabled: false });
-  assert(!initiallyDisabled.error, JSON.stringify(initiallyDisabled));
+  await setOmd(f, t, false);
   const ids = {}; await fiveBases(f, ids, 'AVAILABLE_NATIVE_BASELINE');
   const id = ids.codex, children = [], child = 'WORKFLOW_AVAIL_CHILD_' + crypto.randomUUID().replaceAll('-', '');
   await expectMode(f, id, 'native');
   assert.equal((await observer(f, id)).workflows[0].resumable, false);
   assert.match((await workflow(f, id, 'AVAILABLE_NATIVE_BEFORE_ENABLE')).text, /AVAILABLE_NATIVE_BEFORE_ENABLE_VALUE/);
-  const initiallyEnabled = await f.call('pluginManager/setBundleEnabled', { name: 'oh-my-dsh', enabled: true });
-  assert(!initiallyEnabled.error, JSON.stringify(initiallyEnabled));
+  await setOmd(f, t, true);
   await fiveBases(f, ids, 'AVAILABLE_INSTALLED');
   await expectMode(f, id, 'omd');
   assert.equal((await f.api(id, { enhancement: true })).value.enhancementActive, true);
@@ -116,8 +129,7 @@ test('actual OMD hot disable, enable and uninstall preserve bases and restore re
   assert(saved.runId && saved.scriptPath, first.text);
   assert(saved.scriptPath.startsWith(f.home + '/'), 'only the isolated host may own saved workflow artifacts');
   assert.deepEqual(children, [child]);
-  const disabled = await f.call('pluginManager/setBundleEnabled', { name: 'oh-my-dsh', enabled: false });
-  assert(!disabled.error, JSON.stringify(disabled));
+  await setOmd(f, t, false);
   // Native dependency reloads can dispose idle Agents. Prompt the same saved
   // sessions first, as the real client does, before observing live scopes.
   await fiveBases(f, ids, 'AVAILABLE_DISABLED');
@@ -128,8 +140,7 @@ test('actual OMD hot disable, enable and uninstall preserve bases and restore re
     assert.equal((await f.api(sessionId)).value.omdAvailable, false);
   }
   assert.match((await workflow(f, id, 'AVAILABLE_NATIVE_AFTER_DISABLE')).text, /AVAILABLE_NATIVE_AFTER_DISABLE_VALUE/);
-  const restored = await f.call('pluginManager/setBundleEnabled', { name: 'oh-my-dsh', enabled: true });
-  assert(!restored.error, JSON.stringify(restored));
+  await setOmd(f, t, true);
   await fiveBases(f, ids, 'AVAILABLE_REENABLED');
   await expectMode(f, id, 'omd');
   assert.equal((await observer(f, id)).workflows[0].resumable, true);
@@ -139,14 +150,15 @@ test('actual OMD hot disable, enable and uninstall preserve bases and restore re
   assert.equal(f.requests.filter(payload => userText(payload).includes(child)).length, 1, 'the full lifecycle must contain only one request for this child');
   const removed = await f.call('pluginManager/removeBundle', { name: 'oh-my-dsh' });
   const restartDiagnostic = 'profile resolution: replacing "immer" requires a process restart';
-  if (removed.packageResult?.exitCode === 0 && removed.error?.diagnostic === restartDiagnostic) {
-    const manifest = JSON.parse(await readFile(join(f.home, 'profiles', 'omaa-fixture', 'package.json'), 'utf8'));
-    assert([manifest.dependencies, manifest.devDependencies, manifest.optionalDependencies].every(values => !Object.hasOwn(values ?? {}, 'oh-my-dsh')), 'the actual package must be uninstalled before accepting the native restart boundary');
-    assert(!manifest.dsh.profile.bundles.includes('oh-my-dsh'), 'the uninstalled bundle must be absent from the saved profile');
-    t.diagnostic('Native remove RPC result: ' + JSON.stringify(removed));
-    t.diagnostic('Successful package uninstall requires the native immer resolution restart; verifying the same saved sessions after restarting this profile.');
-    await f.stop(); await f.boot();
-  } else assert(!removed.error, JSON.stringify(removed));
+  const requiresResolutionRestart = removed.packageResult?.exitCode === 0 && removed.error?.diagnostic === restartDiagnostic;
+  assert(!removed.error || requiresResolutionRestart, JSON.stringify(removed));
+  const manifest = await savedProfile(f);
+  assert([manifest.dependencies, manifest.devDependencies, manifest.optionalDependencies].every(values => !Object.hasOwn(values ?? {}, 'oh-my-dsh')), 'the actual package must be uninstalled');
+  assert(!manifest.dsh.profile.bundles.includes('oh-my-dsh'), 'the uninstalled bundle must be absent from the saved profile');
+  if (requiresResolutionRestart || removed.application === 'restart-required') {
+    t.diagnostic('Restarting isolated profile after uninstall (' + (removed.restartReason ?? restartDiagnostic) + ')');
+    await f.stop(15000); await f.boot();
+  }
   await fiveBases(f, ids, 'AVAILABLE_UNINSTALLED');
   await expectMode(f, id, 'native');
   assert.match((await workflow(f, id, 'AVAILABLE_NATIVE_AFTER_UNINSTALL')).text, /AVAILABLE_NATIVE_AFTER_UNINSTALL_VALUE/);
@@ -191,7 +203,7 @@ test('configured OMD import/apply/PENDING and missing bridge cannot drag five ba
     const observe = await addObserver(f);
     await faultPackage(f, mode, ++index);
     await profilePatch(f, [{ id: 'oh-my-dsh', disabled: false }, observe]);
-    const manifest = JSON.parse(await readFile(join(f.home, 'profiles', 'omaa-fixture', 'package.json'), 'utf8'));
+    const manifest = await savedProfile(f);
     assert(manifest.dsh.profile.bundles.includes('oh-my-dsh'), 'the OMD bundle must really remain configured');
     await f.boot();
     const ids = {}; await fiveBases(f, ids, 'AVAILABLE_FAULT_' + mode);

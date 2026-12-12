@@ -3,9 +3,16 @@
 .omaa-workbench { min-width:0; width:100%; container:omaa-workbench / inline-size; color:var(--dsw-alias-label-primary); }
 .omaa-workbench .omaa-cursor-review { width:auto; padding-inline:0; }
 .omaa-workbench .omaa-preset-controls { padding:16px; }
-.omaa-workbench :is(.omaa-checkpoints,.omaa-cursor-review,.omaa-pi-branches,.omaa-workbench-link) { margin:0 16px 16px; }
-.omaa-workbench-link { padding:12px 0; border-top:1px solid var(--dsw-alias-border-l2); }
-.omaa-workbench-link .omaa-help { margin:6px 0 0; }
+.omaa-workbench :is(.omaa-checkpoints,.omaa-cursor-review,.omaa-pi-branches) { margin:0 16px 16px; }
+.omaa-workbench .omaa-preset-controls > header { margin-bottom:12px; }
+.omaa-workbench .omaa-preset-heading { min-height:26px; }
+.omaa-workbench .omaa-preset-controls > header p { margin:5px 0 0; }
+.omaa-workbench :is(.omaa-preset-controls,.omaa-session-tools) { width:100%; max-width:700px; margin-inline:auto; }
+.omaa-workbench .omaa-enhancement-work-mode { margin-block:8px; padding-block:2px; border-block:1px solid var(--dsw-alias-border-l2); }
+.omaa-workbench .omaa-enhancement-work-mode .omaa-help { margin-block:4px 8px; }
+.omaa-workbench .omaa-setting-row:last-child { margin-bottom:0; }
+.omaa-workbench .omaa-session-tools:not(:empty) { border-top:1px solid var(--dsw-alias-border-l2); }
+.omaa-workbench .omaa-session-tools :is(.omaa-checkpoints,.omaa-pi-branches) { border-top:none; }
 :is(.omaa-checkpoints,.omaa-cursor-review,.omaa-pi-branches) { min-width:0; overflow-wrap:anywhere; }
 .omaa-checkpoint-file { padding:8px 0; border-bottom:1px solid var(--dsw-alias-border-l2); }
 .omaa-checkpoint-file code { flex-basis:100%; }
@@ -21,7 +28,7 @@
 @container omaa-workflow-tool (max-width:300px) { .omaa-zcode-tool-title>span:nth-child(2) { white-space:normal!important; overflow-wrap:anywhere; } }
 @container omaa-workbench (max-width:300px) {
   .omaa-workbench .omaa-preset-controls { padding:12px; }
-  .omaa-workbench :is(.omaa-checkpoints,.omaa-cursor-review,.omaa-pi-branches,.omaa-workbench-link) { margin-inline:12px; }
+  .omaa-workbench :is(.omaa-checkpoints,.omaa-cursor-review,.omaa-pi-branches) { margin-inline:12px; }
   .omaa-checkpoints>label select,.omaa-pi-branches form>label select { width:100%; }
 }
 /* These remain active when an OMAA panel is shown under a host/OMD theme. */

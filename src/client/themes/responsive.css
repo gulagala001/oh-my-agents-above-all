@@ -1,6 +1,6 @@
 /* DSH's normal chat width has a 680px minimum. Bound source themes by the
    actual conversation column, including after leaving Codex's narrow pane. */
-html[data-omaa-theme]:not([data-omd-layout="codex-desktop"]) :is(.wSkVaW_root, .wSkVaW_body) {
+html[data-omaa-theme]:where(:not([data-omd-layout="codex-desktop"])) :is(.wSkVaW_root, .wSkVaW_body) {
   --dsh-chat-content-width: min(var(--dsh-chat-user-width, clamp(680px, calc(var(--dsh-conversation-column-width, 840px) * .64), 920px)), max(160px, calc(var(--dsh-conversation-column-width, 840px) - 48px)));
   --dsh-composer-card-max-width: var(--dsh-chat-content-width);
 }

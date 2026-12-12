@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { symbols } from '@deepseek-ai/cordis';
 import { scopeOf } from '@deepseek-ai/dsh-scope';
 import { createUserMessage, isAgentLoopRequest } from '@deepseek-ai/dsh-llm';
-import { deriveEventMessage, foldSurface } from '@deepseek-ai/dsh-session';
+import { deriveEventMessage } from '@deepseek-ai/dsh-session';
+import { foldSurface } from '../../session-api.mjs';
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain';
 import { z } from 'zod';
 

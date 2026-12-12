@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -90,7 +91,7 @@ export async function buildZCodeArtifactChartView({ check = false } = {}) {
   const rows = manifest.files.filter(row => row.path === SOURCE);
   if (rows.length !== 1 || rows[0].file !== 'sources/upstream/' + SOURCE || rows[0].sha256 !== SOURCE_SHA256 ||
     rows[0].bytes !== SOURCE_BYTES || rows[0].gitBlobSha1 !== SOURCE_BLOB) fail('main manifest source pin changed');
-  const bytes = await readFile(join(ROOT, 'src/presets/zcode', rows[0].file));
+  const bytes = await readFile(join(inputRoot, 'src/presets/zcode', rows[0].file));
   const blob = createHash('sha1').update(Buffer.from(`blob ${bytes.length}\0`)).update(bytes).digest('hex');
   if (bytes.length !== SOURCE_BYTES || createHash('sha256').update(bytes).digest('hex') !== SOURCE_SHA256 || blob !== SOURCE_BLOB) fail('source bytes changed');
   // The pinned 3.15.1 GitHub file has this same blob: the retained 3.14.3

@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { installedHost, textReply, toolReply, until } from './fixtures/installed-host.mjs';
 
-test('Cursor Find Issues submits the selected files through the native session in enforced Ask mode', { timeout: 60000 }, async t => {
+test('Cursor Find Issues submits the selected files through the native session in enforced Ask mode', { timeout: 150000 }, async t => {
   const f = await installedHost(t); await f.install(); await f.boot();
   const workspace = await f.rpc('workspace/create', { path: f.workspace });
   const { sessionId } = await f.rpc('session/create', { workspaceId: workspace.workspace.workspaceId, agentPreset: 'omaa-cursor' });

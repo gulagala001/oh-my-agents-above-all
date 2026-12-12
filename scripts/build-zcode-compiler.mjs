@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +8,7 @@ import { build } from 'esbuild';
 import ts from 'typescript';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const snapshots = join(root, 'src/presets/zcode/sources/upstream-3.15.1');
+const snapshots = join(inputRoot, 'src/presets/zcode/sources/upstream-3.15.1');
 const sourceRoot = join(snapshots, 'apps/zcode-cli/packages/dynamic-workflow/src');
 const pureModule = /^\.\/(compiler|analysis|schema|lowering|facade)\//;
 
@@ -130,7 +131,7 @@ async function buildAskProtocol() {
     join(sourceRoot, 'engine/errors.ts'), join(app, 'workflow-driver-helpers.ts'), join(app, 'workflow-ask-epilogue.ts')];
   const sources = new Map();
   for (const path of paths) {
-    const bytes = await readFile(path), row = manifest.files.find(row => row.file === relative(root, path));
+    const bytes = await readFile(path), row = manifest.files.find(row => row.file === relative(inputRoot, path).split('\\').join('/'));
     if (!row || row.bytes !== bytes.length || row.sha256 !== createHash('sha256').update(bytes).digest('hex')
       || row.gitBlobSha1 !== createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex'))
       throw Error('Fixed ZCode ask source changed: ' + path);

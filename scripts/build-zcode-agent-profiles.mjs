@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +7,7 @@ import { build } from 'esbuild';
 import ts from 'typescript';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const sourceRoot = join(root, 'src/presets/zcode/sources/upstream-3.15.1/packages/shared/src');
+const sourceRoot = join(inputRoot, 'src/presets/zcode/sources/upstream-3.15.1/packages/shared/src');
 const blobs = {
   'subagent-profile-parser.ts': 'e5935050d98074fb84cd6ffccf3869d275fb718e',
   'subagent-profile-frontmatter.ts': '1786cb3814b9db4454507038434858c4205067a1',

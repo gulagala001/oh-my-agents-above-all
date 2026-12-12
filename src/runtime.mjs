@@ -1,3 +1,5 @@
+import { offersTool } from './host/tool-view.mjs';
+import { ownerRejection } from './owner-request.mjs';
 import { installPresetQueue } from './host/message-queue.mjs';
 import { installSubagentOverrides } from './host/subagents.mjs';
 import { currentDirectory } from './host/working-directory.mjs';
@@ -9,6 +11,7 @@ import { sendJson, readJson } from './host/http.mjs';
 import { createGitReview } from './git-review.mjs';
 import { createCursorEditor } from './host/cursor-editor.mjs';
 import { createCursorReview } from './presets/cursor/review.mjs';
+import { savePreferences } from './host/preference-change.mjs';
 import { createSessionTransfer } from './host/session-transfer.mjs';
 import { nativeHostVersion } from './host/compatibility.mjs';
 import { createPiExtensionSettings, piExtensionSessionNames } from './host/pi-extensions.mjs';
@@ -69,7 +72,7 @@ async function mount(ctx) {
       return active ? 'plan' : preferences(session).mode;
     },
     enhancementEnabled: session => Boolean(hub.product(session) && preferences(session).enhancement && hub.enhancementAvailable(ctx.agents.get(session.id)) && typeof ctx.get('omd')?.installOmaaEnhancement === 'function'),
-    enhancementWorkModeFor: (session, agent) => hub.enhancementEnabled(session) && hub.workflowFor(agent)?.mode === 'omd' && hub.modeFor(session, agent) === 'default' ? ctx.get('omd')?.omaaWorkMode?.current(session, agent) ?? 'off' : 'off',
+    enhancementWorkModeFor: (session, agent) => hub.enhancementEnabled(session) && hub.modeFor(session, agent) === 'default' ? ctx.get('omd')?.omaaWorkMode?.current(session, agent) ?? 'off' : 'off',
     enhancementWorkSubmodeFor: (session, agent) => ctx.get('omd')?.omaaWorkMode?.submode?.(session, agent) ?? 'free',
     async inspect(sessionId) {
       const found = await ctx.get('sessionController')?.resolveAgent(sessionId);
@@ -82,7 +85,7 @@ async function mount(ctx) {
       const workView = await workControl?.inspect(session, agent);
       const enhancementActive = hub.enhancementEnabled(session);
       const currentWorkMode = enhancementActive ? workView?.currentMode ?? workControl?.current?.(session, agent) ?? workView?.mode ?? 'off' : 'off';
-      const workAvailable = hub.workflowFor(agent)?.mode === 'omd' && typeof workControl?.select === 'function' && typeof workControl?.submode === 'function' && Boolean(agent?.ctx.get('tools')?.schemas(agent).find(tool => tool.name === 'workflow')?.parameters?.properties?.resumeFromRunId);
+      const workAvailable = typeof workControl?.select === 'function' && typeof workControl?.submode === 'function' && offersTool(agent, 'workflow');
       return { agent, session, value: { ...preferences(session), product: product ?? null, hostVersion,
         workspacePath: session.header.cwd,
         projectMemoryAvailable: product?.id === 'zcode' && session.header.origin !== 'subagent' && Boolean(agent && session.header.cwd),
@@ -99,83 +102,89 @@ async function mount(ctx) {
         enhancementTeamAvailable: workView?.teamAvailable === true, enhancementWorkModeAvailable: workAvailable, enhancementWorkModeActive: currentWorkMode !== 'off' } };
     },
     async update(sessionId, patch) {
-      const { agent, session, value } = await hub.inspect(sessionId);
-      const product = hub.product(session);
-      if (!product) throw new Error('请选择 OMAA 预设会话');
-      if (patch?.deferWorkflow === true && Object.keys(patch).length === 1) {
-        const workflow = hub.workflowFor(agent);
-        if (!workflow) throw Error('工作流组件尚未加载');
-        workflow.defer(); return (await hub.inspect(sessionId)).value;
-      }
-      if (agent?.status === 'running' || hub.piExtensions?.states.get(session.id)?.sessionOperation) throw new Error('请先停止当前任务，再修改预设设置');
-      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('无效的预设设置');
-      if (Object.hasOwn(patch, 'retryWorkflow')) {
-        if (patch.retryWorkflow !== true || Object.keys(patch).length !== 1) throw Error('请单独重试工作流组件');
-        const workflow = hub.workflowFor(agent);
-        if (!workflow) throw Error('工作流组件尚未加载');
-        await workflow.retry();
-        return (await hub.inspect(sessionId)).value;
-      }
-      if (Object.hasOwn(patch, 'outputStyle') && product.id !== 'zcode') throw new Error('输出风格仅适用于 ZCode 预设');
-      const directoryKeys = ['projectMemory', 'agentProfileDirectory', 'agentMemory'].filter(key => Object.hasOwn(patch, key));
-      if (directoryKeys.length) {
-        if (directoryKeys.length !== 1) throw Error('请分别保存每个 ZCode 目录配置。');
-        const directoryKey = directoryKeys[0];
-        const directoryLabel = { projectMemory: '项目记忆', agentProfileDirectory: '全局 Agent profile 目录', agentMemory: 'Agent 持久记忆' }[directoryKey];
-        const directoryPreferenceSnapshot = JSON.stringify(preferences(session));
-        const checkDirectoryOwner = () => {
-          if (product.id !== 'zcode' || session.header.origin === 'subagent' || !agent
-            || ctx.agents.get(sessionId) !== agent || ctx.sessions.get(sessionId) !== session
-            || hub.product(session)?.id !== 'zcode' || agent.status !== 'idle'
-            || hub.modeFor(session, agent) !== 'default' || hub.planController(agent)?.get(agent)?.pending !== undefined
-            || JSON.stringify(preferences(session)) !== directoryPreferenceSnapshot)
-            throw Error(directoryLabel + '仅可在当前 ZCode 主会话空闲的执行模式配置。');
-        };
-        checkDirectoryOwner();
-        if (Object.keys(patch).some(key => key !== directoryKey)) throw Error('请单独保存' + directoryLabel + '配置。');
-        let selectedDirectory = null;
-        if (patch[directoryKey] !== null) {
-          const input = patch[directoryKey];
-          if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => key !== 'root'))
-            throw Error('请选择已有目录；工作区由当前会话绑定。');
-          const root = projectMemoryRootSchema.parse(input.root), workspacePath = projectMemoryRootSchema.parse(session.header.cwd);
-          const fs = agent.ctx.get('fs');
-          if (!fs) throw Error('当前会话没有原生文件系统，无法核对目录。');
-          const target = await fs.resolve(root, { cwd: workspacePath });
-          checkDirectoryOwner();
-          if ((await fs.stat(target))?.type !== 'directory') throw Error('所选目录不存在或不是目录；此设置不会创建目录。');
-          const canonicalRoot = projectMemoryRootSchema.parse(fs.processPath(target));
-          checkDirectoryOwner();
-          selectedDirectory = { root: canonicalRoot, workspacePath };
-        }
-        patch = { [directoryKey]: selectedDirectory };
-      }
-      const workMode = patch.enhancementWorkMode, workSubmode = patch.enhancementWorkSubmode;
-      if (workSubmode !== undefined && !['workflow', 'team', 'free'].includes(workSubmode)) throw new Error('Ultra 子模式无效');
-      if (workSubmode === 'team' && !value.enhancementTeamAvailable) throw new Error('请先在 DSH 中开启 Agent Team，再选择此子模式');
-      if (workMode !== undefined && !['off', 'ultra'].includes(workMode)) throw new Error('增强工作方式无效');
-      if ((workMode === 'ultra' || workSubmode !== undefined && (workMode ?? value.enhancementWorkMode) === 'ultra') && (!value.enhancementWorkModeAvailable || hub.modeFor(session, agent) !== 'default' || patch.mode === 'plan' || patch.mode === 'ask' || patch.enhancement === false)) throw new Error('Ultra 需要兼容 OMD 增强和空闲执行模式');
-      const wantedPlan = patch.mode === 'plan';
-      if (product.id === 'pi' && patch.mode !== undefined && patch.mode !== 'default') throw new Error('Pi 使用默认编程模式');
-      if (patch.enhancement === true && !value.omdAvailable) throw new Error('请安装并启用兼容的 Oh My DSH 后开启增强');
-      const previous = preferences(session), { enhancementWorkMode: ignoredWorkMode, enhancementWorkSubmode: ignoredWorkSubmode, ...preferencePatch } = patch;
-      const next = validatePreferences(previous, { ...preferencePatch, ...(workMode && workMode !== 'off' ? { enhancement: true } : {}), ...(wantedPlan ? { mode: 'default' } : {}) }, products.map(p => p.theme));
-      const controller = patch.mode !== undefined && agent ? hub.planController(agent) : undefined;
-      if (wantedPlan && !controller) throw new Error('此预设未启用计划模式');
-      store.set(session.id, next);
-      try { controller?.set(agent, wantedPlan); }
-      catch (error) { store.set(session.id, previous); throw error; }
-      const control = ctx.get('omd')?.omaaWorkMode;
-      const wantedWorkMode = workMode ?? (patch.enhancement === false ? 'off' : workSubmode !== undefined ? value.enhancementWorkMode : undefined);
-      if (wantedWorkMode !== undefined && control && (workSubmode !== undefined || wantedWorkMode !== 'off' || (await control.inspect(session, agent)).savedMode !== 'off')) {
-        try { await control.select(sessionId, wantedWorkMode, workSubmode); }
-        catch (error) { store.set(session.id, previous); throw error; }
-      }
-      await ctx.sessions.flush(session);
-      ctx.emit('omaa/preferences-updated', session);
-      return (await hub.inspect(sessionId)).value;
+      const input = structuredClone(patch);
+      const update = () => updatePreferences(sessionId, input);
+      // A defer/retry controls the workflow itself; never queue it behind
+      // a settings operation that may be waiting for that workflow.
+      return input?.deferWorkflow || input?.retryWorkflow ? update() : store.transaction(sessionId, update);
     },
   };
+  async function updatePreferences(sessionId, patch) {
+    const revision = store.revision(sessionId);
+    const { agent, session, value } = await hub.inspect(sessionId);
+    const product = hub.product(session);
+    if (!product) throw new Error('请选择 OMAA 预设会话');
+    if (patch?.deferWorkflow === true && Object.keys(patch).length === 1) {
+      const workflow = hub.workflowFor(agent);
+      if (!workflow) throw Error('工作流组件尚未加载');
+      workflow.defer(); return (await hub.inspect(sessionId)).value;
+    }
+    if (agent?.status === 'running' || hub.piExtensions?.states.get(session.id)?.sessionOperation) throw new Error('请先停止当前任务，再修改预设设置');
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('无效的预设设置');
+    if (Object.hasOwn(patch, 'retryWorkflow')) {
+      if (patch.retryWorkflow !== true || Object.keys(patch).length !== 1) throw Error('请单独重试工作流组件');
+      const workflow = hub.workflowFor(agent);
+      if (!workflow) throw Error('工作流组件尚未加载');
+      await workflow.retry();
+      return (await hub.inspect(sessionId)).value;
+    }
+    if (Object.hasOwn(patch, 'outputStyle') && product.id !== 'zcode') throw new Error('输出风格仅适用于 ZCode 预设');
+    const directoryKeys = ['projectMemory', 'agentProfileDirectory', 'agentMemory'].filter(key => Object.hasOwn(patch, key));
+    if (directoryKeys.length) {
+      if (directoryKeys.length !== 1) throw Error('请分别保存每个 ZCode 目录配置。');
+      const directoryKey = directoryKeys[0];
+      const directoryLabel = { projectMemory: '项目记忆', agentProfileDirectory: '全局 Agent profile 目录', agentMemory: 'Agent 持久记忆' }[directoryKey];
+      const directoryPreferenceSnapshot = JSON.stringify(preferences(session));
+      const checkDirectoryOwner = () => {
+        if (product.id !== 'zcode' || session.header.origin === 'subagent' || !agent
+          || ctx.agents.get(sessionId) !== agent || ctx.sessions.get(sessionId) !== session
+          || hub.product(session)?.id !== 'zcode' || agent.status !== 'idle'
+          || hub.modeFor(session, agent) !== 'default' || hub.planController(agent)?.get(agent)?.pending !== undefined
+          || JSON.stringify(preferences(session)) !== directoryPreferenceSnapshot)
+          throw Error(directoryLabel + '仅可在当前 ZCode 主会话空闲的执行模式配置。');
+      };
+      checkDirectoryOwner();
+      if (Object.keys(patch).some(key => key !== directoryKey)) throw Error('请单独保存' + directoryLabel + '配置。');
+      let selectedDirectory = null;
+      if (patch[directoryKey] !== null) {
+        const input = patch[directoryKey];
+        if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => key !== 'root'))
+          throw Error('请选择已有目录；工作区由当前会话绑定。');
+        const root = projectMemoryRootSchema.parse(input.root), workspacePath = projectMemoryRootSchema.parse(session.header.cwd);
+        const fs = agent.ctx.get('fs');
+        if (!fs) throw Error('当前会话没有原生文件系统，无法核对目录。');
+        const target = await fs.resolve(root, { cwd: workspacePath });
+        checkDirectoryOwner();
+        if ((await fs.stat(target))?.type !== 'directory') throw Error('所选目录不存在或不是目录；此设置不会创建目录。');
+        const canonicalRoot = projectMemoryRootSchema.parse(fs.processPath(target));
+        checkDirectoryOwner();
+        selectedDirectory = { root: canonicalRoot, workspacePath };
+      }
+      patch = { [directoryKey]: selectedDirectory };
+    }
+    const workMode = patch.enhancementWorkMode, workSubmode = patch.enhancementWorkSubmode;
+    if (workSubmode !== undefined && !['workflow', 'team', 'free'].includes(workSubmode)) throw new Error('Ultra 子模式无效');
+    if (workSubmode === 'team' && !value.enhancementTeamAvailable) throw new Error('请先在 DSH 中开启 Agent Team，再选择此子模式');
+    if (workMode !== undefined && !['off', 'ultra'].includes(workMode)) throw new Error('增强工作方式无效');
+    if ((workMode === 'ultra' || workSubmode !== undefined && (workMode ?? value.enhancementWorkMode) === 'ultra') && (!value.enhancementWorkModeAvailable || hub.modeFor(session, agent) !== 'default' || patch.mode === 'plan' || patch.mode === 'ask' || patch.enhancement === false)) throw new Error('Ultra 需要兼容 OMD 增强和空闲执行模式');
+    const wantedPlan = patch.mode === 'plan';
+    if (product.id === 'pi' && patch.mode !== undefined && patch.mode !== 'default') throw new Error('Pi 使用默认编程模式');
+    if (patch.enhancement === true && !value.omdAvailable) throw new Error('请安装并启用兼容的 Oh My DSH 后开启增强');
+    const previous = preferences(session), { enhancementWorkMode: ignoredWorkMode, enhancementWorkSubmode: ignoredWorkSubmode, ...preferencePatch } = patch;
+    const next = validatePreferences(previous, { ...preferencePatch, ...(workMode && workMode !== 'off' ? { enhancement: true } : {}), ...(wantedPlan ? { mode: 'default' } : {}) }, products.map(p => p.theme));
+    const controller = patch.mode !== undefined && agent ? hub.planController(agent) : undefined;
+    if (wantedPlan && !controller) throw new Error('此预设未启用计划模式');
+    const mode = workMode ?? (patch.enhancement === false ? 'off' : workSubmode !== undefined ? value.enhancementWorkMode : undefined);
+    await savePreferences({ store, session, agent, revision, desired: next, plan: controller, wantedPlan,
+      control: mode === undefined ? undefined : ctx.get('omd')?.omaaWorkMode, mode, submode: workSubmode,
+      flush: current => ctx.sessions.flush(current),
+      validate() {
+        if (hub.product(session)?.id !== product.id || agent?.status === 'running' || hub.piExtensions?.states.get(session.id)?.sessionOperation)
+          throw Error('会话状态已变化，请重新读取后修改预设设置');
+      } });
+    ctx.emit('omaa/preferences-updated', session);
+    return (await hub.inspect(sessionId)).value;
+  }
   const extensionSettings = createPiExtensionSettings(join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'omaa'));
   const extensionStates = new Map(), extensionNotices = new Map();
   let noticeId = 0;
@@ -239,8 +248,8 @@ async function mount(ctx) {
       checkpointScopeClosed = true;
       for (const controller of checkpointRequests) controller.abort(Error('Cursor checkpoint web scope disposed.'));
     });
-    web.effect(() => web.webServer.register({ kind: 'prefix', path: '/omaa/api', async handler(req, res) {
-      const rejected = web.connection.requestRejection(req);
+    web.effect(() => web.webServer.register({ kind: 'prefix', path: '/omaa/api', async handler(req, res, peer) {
+      const rejected = ownerRejection(web.connection, req, peer);
       if (rejected !== undefined) { res.writeHead(rejected); res.end(); return; }
       try {
         const url = new URL(req.url, 'http://localhost');

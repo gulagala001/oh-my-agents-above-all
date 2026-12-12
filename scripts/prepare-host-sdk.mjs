@@ -10,7 +10,7 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const readManifest = file => JSON.parse(readFileSync(file, 'utf8'));
 const policy = readManifest(join(root, 'src/host/compatibility.json'));
 function sourceTarget(project) {
-  const version = readManifest(join(project, 'package.json')).engines.dsh;
+  const version = readManifest(join(project, 'package.json')).devDependencies['@deepseek-ai/dsh'];
   const target = policy.buildHosts.find(row => row.version === version && row.sdkLockSha256);
   if (!target) throw Error('No reviewed source SDK for ' + version);
   return target;
@@ -121,4 +121,7 @@ export function prepareSdk(project = root) {
   return home;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) console.log(prepareSdk());
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  console.log(prepareSdk());
+  await (await import('./preset-inputs.mjs')).preparePresetInputs();
+}

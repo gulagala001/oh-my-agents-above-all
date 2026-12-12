@@ -13,3 +13,7 @@ export function Switch({ label, checked, onChange, ...props }) {
 export function Checkbox({ label, checked, onChange, className, ...props }) {
   return <label className={className}><input type="checkbox" checked={checked} {...props} onChange={event => onChange(event.target.checked)}/><span>{label}</span></label>;
 }
+
+// Plain text is the native FileDiff fallback before the language loads.
+export const languageForPath = () => undefined;
+export const useCodeHighlighter = () => () => undefined;

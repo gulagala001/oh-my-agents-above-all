@@ -2,7 +2,7 @@ import { ownsReservedChild, actorPersona } from '../../host/subagents.mjs';
 import { createHash } from 'node:crypto';
 import { symbols } from '@deepseek-ai/cordis';
 import { scopeOf } from '@deepseek-ai/dsh-scope';
-import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session';
+import { appendPluginRecord, pluginRecordOf } from '../../session-api.mjs';
 
 export const PROFILE_PLAN_SNAPSHOT_PREFIX = 'omaa-zcode-profile-snapshot-agents-plan-';
 export const PROFILE_PLAN_NO_AGENTS_PREFIX = 'omaa-zcode-profile-no-agents-plan-';

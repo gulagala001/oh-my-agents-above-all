@@ -19,11 +19,11 @@ export function parseInterval(value) {
   if (typeof value !== 'string') throw new Error('interval is required when creating a task');
   const text = value.trim(), match = text.match(/^\+?(\d+)([smhd])$/);
   if (!match) throw new Error('invalid interval format: expected e.g. 5m, 2h, 1d');
-  const count = BigInt(match[1]);
-  if (count === 0n) throw new Error('interval value must be greater than 0');
-  const seconds = count * { s: 1n, m: 60n, h: 3600n, d: 86400n }[match[2]];
-  if (seconds > 18446744073709551615n || seconds > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('interval is too large for the native scheduler');
-  return Math.max(60, Number(seconds));
+  const count = Number(match[1]);
+  if (count === 0) throw new Error('interval value must be greater than 0');
+  const seconds = count * { s: 1, m: 60, h: 3600, d: 86400 }[match[2]];
+  if (!Number.isSafeInteger(seconds)) throw new Error('interval is too large for the native scheduler');
+  return Math.max(60, seconds);
 }
 export function intervalToHuman(seconds) {
   const [size, unit] = seconds % 86400 === 0 ? [86400, 'day'] : seconds % 3600 === 0 ? [3600, 'hour'] : seconds % 60 === 0 ? [60, 'minute'] : [1, 'second'];

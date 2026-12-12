@@ -9,6 +9,10 @@ test('packed host smoke retains five presets, native tools, modes and shared SDK
   await f.install(); await f.boot();
   const installed = await f.installedEvidence();
   assert.equal(installed.nativeHostDetection.version, process.env.OMAA_TEST_HOST_VERSION ?? f.evidence.version);
+  const declared = Object.keys(installed.manifest.peerDependencies).filter(name => name.startsWith('@deepseek-ai/'));
+  const absent = installed.absentOptionalPeers.filter(peer => peer.owner === installed.manifest.name);
+  for (const { name } of absent) assert.equal(installed.manifest.peerDependenciesMeta[name].optional, true, name);
+  assert.deepEqual([...Object.keys(installed.sdk), ...absent.map(peer => peer.name)].sort(), declared.sort());
   for (const [name, sdk] of Object.entries(installed.sdk)) {
     assert.equal(sdk.hostVersion, sdk.pluginVersion, name);
     assert.equal(sdk.hostPath, sdk.pluginPath, name);

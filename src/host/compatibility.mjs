@@ -25,13 +25,16 @@ export function splitReleaseVersion(version, product = 'omaa') {
 }
 
 export function alignedVersion(host, product, feature) {
-  if (semver.valid(host) !== host || !['omaa', 'omd'].includes(product)
+  if (typeof host !== 'string' || typeof feature !== 'string' || semver.valid(host) !== host || !['omaa', 'omd'].includes(product)
     || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(feature)) throw new Error('宿主或产品版本格式无效');
   return `${host}${semver.prerelease(host) ? '.' : '-'}${product}.${feature}`;
 }
 
 export function compareFeatures(left, right, product = 'omaa') {
-  const a = splitReleaseVersion(left, product).feature, b = splitReleaseVersion(right, product).feature;
+  return compareFeatureParts(splitReleaseVersion(left, product).feature, splitReleaseVersion(right, product).feature);
+}
+
+export function compareFeatureParts(a, b) {
   for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return a[index] > b[index] ? 1 : -1;
   return 0;
 }

@@ -1,16 +1,13 @@
 import { setHostStyle } from './themes/shared/host-styles.mjs';
 import { applySessionTimeZone } from './session-time-zone.mjs';
-import { Button } from './ui.jsx';
+import { PresetWorkbench } from './preset-workbench.jsx';
 import { applyPresetQueues } from './preset-queue.jsx';
-import React, { useSyncExternalStore } from 'react';
-import { createSessionSettings, PresetControls } from './preset-controls.jsx';
-import { CheckpointControls } from './checkpoint-controls.jsx';
+import React from 'react';
+import { createSessionSettings } from './preset-controls.jsx';
 import { ComposerChips } from './composer-chips.jsx';
 import reviewChipCss from './checkpoint-review-chip.css';
-import { GitReview } from './git-review.jsx';
 import { CursorReview } from './cursor-review.jsx';
 import { disposeCursorReview } from './cursor-review-state.mjs';
-import { PiBranches } from './pi-branches.jsx';
 import { applyThemes } from './themes/index.jsx';
 import controlsCss from './preset-controls.css';
 import updatesCss from './updates.css';
@@ -37,8 +34,7 @@ export function apply(ctx, { enabled, ready }) {
   ctx.effect(() => () => ready(null));
   function PanelControls(props) {
     const { tab } = props.useTabInfo();
-    const current = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
-    return <div className="omaa-workbench" data-product={current.data?.product?.id}><PresetControls {...{ settings, getThemeRuntime }} visible={tab.visible}/>{current.data?.product?.id === 'cursor' && <div className="omaa-workbench-link"><Button type="button" onClick={() => ctx.sidebarRight.openTabIn(current.sessionId, 'omaa-cursor-review')}>打开代码审阅</Button><p className="omaa-help">工作区、分支与回合比较，保存批注并继续修改。</p></div>}{current.data?.product?.id === 'zcode' && <div className="omaa-workbench-link"><Button type="button" onClick={() => ctx.sidebarRight.openTab('omaa-zcode-workflows')}>查看工作流产物</Button><p className="omaa-help">图与阶段、Actor、脚本、运行报告和发布产物。</p></div>}<CheckpointControls settings={settings} sidebarRight={ctx.sidebarRight} sessions={ctx.sessions} visible={tab.visible}/><GitReview settings={settings} sidebarRight={ctx.sidebarRight} sessions={ctx.sessions} visible={tab.visible}/><PiBranches settings={settings} uiWorkspace={ctx.uiWorkspace} sessions={ctx.sessions} visible={tab.visible}/></div>;
+    return <PresetWorkbench {...{ ctx, settings, getThemeRuntime }} visible={tab.visible}/>;
   }
   function WorkflowPanel(props) {
     const { tab } = props.useTabInfo();

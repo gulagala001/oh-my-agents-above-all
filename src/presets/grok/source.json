@@ -794,13 +794,13 @@
       "Listings use real catalog session binding/status, retain ordinary reminders, enforce 50 rows/24000 UTF-8 JSON bytes and label separate current reads. Native task controls outside adapter creation remain host-owned."
     ],
     "relatedModulesSha256": {
-      "src/presets/grok/schedule-runtime.mjs": "6a7790b07504920ab5bb5e0c9fc82859e17f427dc2054a69124921d00879ae4b",
+      "src/presets/grok/schedule-runtime.mjs": "240519af699d102e482320014745ecb30a3e3b1a4bd6de6d0ff657d53492ad27",
       "src/presets/grok/schedule-expiry.mjs": "aefb4e9e3470ec0fd3bc792c25db4dbafffa2eff078ffe2f9b8435fc6c7ba491",
       "src/host/grok-schedule-records.mjs": "67cd6deaa245f3760df4d98daaeae99892249af833121d5132c96656a062da4b",
       "src/presets/grok/completion-preview.mjs": "9e4c406f1a7d79afab67b17e46c4369eafe24d9ef6666aa50dcf17530c874f11",
       "src/presets/grok/completion-receipts.mjs": "90bb6cf613edf746df72745645f3fbb28d15ebcada313bfe8e6121637961cf8e",
-      "src/preset-agent.mjs": "f01d1ee11160e54d659832f41e17ca72b1b9e871aa031a788d8789d1b1c786b4",
-      "src/host/grok-schedule-transaction.mjs": "404dd5a84dff79fa9ac27348e7e06f92183e9a78dd33c1c974216cd7835eadfe",
+      "src/preset-agent.mjs": "75ae52cd965978618a5d1900b97ef0774ba3969afa9d40a6ba26f9618dfb1368",
+      "src/host/grok-schedule-transaction.mjs": "a6074d70735a1447de2dfdd7d252f62bc1164f74bf6aab6d74ea49d9704d5d14",
       "src/host/native-schedule.mjs": "74a83f0d14968ab7da3e1bcb28051c8b0d9d9568092a171ba0027891ed09f6ee"
     },
     "historicalVerificationReferences": [
@@ -840,7 +840,16 @@
       "reviewedVersions": [
         "0.2.2-rc.3",
         "0.2.2-rc.5"
-      ]
+      ],
+      "variants": {
+        "0.3.0-alpha.1": {
+          "implementationSha256": "0f088872a0f7295565b90c6eb7e93f6c5afd810b2904b41df795cecc0403c52f",
+          "methods": {
+            "serialize": "569e8729cb2478b65f413e7e95acb2b2289eb02407f30ce9cf9f3ee14f2c9da2",
+            "emitChanged": "19625f3c39e24dfd7f2149743ceb662a18123d723f5d508dbdee808c32cf648f"
+          }
+        }
+      }
     }
   },
   "sourceVersionDefault": "1.0.45",

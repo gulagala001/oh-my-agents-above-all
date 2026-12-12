@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -22,7 +23,7 @@ import { graphUiPortAsset } from './zcode-graph-ui-pure-ports.mjs';
  *   node scripts/build-zcode-graph-ui-assets.mjs --check --css-runtime /tmp/graph-css-tools
  */
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const SNAPSHOTS = path.join(ROOT, 'src/presets/zcode/sources/upstream-3.15.1');
+const SNAPSHOTS = path.join(inputRoot, 'src/presets/zcode/sources/upstream-3.15.1');
 const CLIENT = path.join(ROOT, 'src/client');
 const COMMIT = 'aac4755666d09fdcd70272fcf063c077a639015f';
 const UI_PREFIX = 'packages/ui/src/';

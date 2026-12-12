@@ -1,4 +1,4 @@
-import { foldSurface } from '@deepseek-ai/dsh-session';
+import { foldSurface } from '../../session-api.mjs';
 import { treeRecord, treeHistory } from './extensions/tree-state.mjs';
 import { boundaryRecord, chainEntries } from './extensions/boundaries.mjs';
 

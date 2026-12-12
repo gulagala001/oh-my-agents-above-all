@@ -1,3 +1,4 @@
+import { ownerRejection } from './owner-request.mjs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createPresetActivation } from './host/preset-activation.mjs';
@@ -33,8 +34,8 @@ export async function apply(ctx) {
     return next();
   }, { global: true, prepend: true });
   ctx.inject(['webServer', 'connection'], web => {
-    web.effect(() => web.webServer.register({ kind: 'prefix', path: '/omaa-base/api', async handler(req, res) {
-      const rejected = web.connection.requestRejection(req);
+    web.effect(() => web.webServer.register({ kind: 'prefix', path: '/omaa-base/api', async handler(req, res, peer) {
+      const rejected = ownerRejection(web.connection, req, peer);
       if (rejected !== undefined) { res.writeHead(rejected); res.end(); return; }
       try {
         const url = new URL(req.url, 'http://localhost');

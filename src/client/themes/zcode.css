@@ -1,0 +1,33 @@
+/* A report-oriented canvas. Separate code, tabular results and artifacts
+   with the product's existing panel and divider roles. */
+html[data-omaa-theme="zcode"] {
+  --omd-h1: 1.72em;
+  --omd-h2: 1.42em;
+  --omd-heading-weight: 630;
+  --omd-prose-leading: 1.7;
+  & body { --dsw-alias-state-business-primary: var(--omd-accent); }
+  & :is(.wSkVaW_root, .wSkVaW_body) {
+    --dsh-chat-content-width: min(var(--dsh-chat-user-width, 840px), max(160px, calc(var(--dsh-conversation-column-width, 900px) - 48px)));
+    --dsh-composer-card-max-width: var(--dsh-chat-content-width);
+  }
+  & .wSkVaW_header { background: var(--omd-surface); }
+  & .Sixlwa_bubble { padding: 10px 15px; border-radius: 15px 15px 4px 15px; color: var(--omd-user-text); }
+  & .hWmORq_body [class*="_markdown_"] {
+    & :is(.md-code-block,[class*="_tableScroll_"]:not(.md-table-wide)) {
+      border-radius: 10px; outline: 1px solid var(--omd-border); outline-offset: -1px;
+      background: var(--omd-surface);
+    }
+    & th { background: var(--omd-selected); font-weight: 550; }
+    & :is(th,td) { padding: 9px 14px; }
+    & tbody tr:last-child td { border-bottom: 0; }
+    & pre { background: var(--omd-surface); border-radius: 0 0 10px 10px; border: none; }
+    & [data-code-block-banner] { background: var(--omd-selected); }
+  }
+  & [data-composer-card] {
+    background: var(--omd-surface); border: 1px solid var(--omd-border);
+    border-radius: 18px; box-shadow: 0 4px 16px #00000008;
+    &:focus-within { border-color: color-mix(in srgb, var(--omd-accent) 40%, var(--omd-border)); }
+  }
+  & .omaa-preset-controls .omaa-form-group { background: var(--omd-surface); border-radius: 10px; }
+  & .uV2eYG_primary { border-radius: 10px; }
+}

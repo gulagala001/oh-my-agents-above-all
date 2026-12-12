@@ -1,9 +1,20 @@
+import { nativeRegistry } from './tool-view.mjs';
 import { products } from '../shared/products.mjs';
 import { PROFILE_SKILL_PRESET, profileSkillPresetPlugins } from '../presets/zcode/profile-skill-policy.mjs';
-import { buildHost, nativeHostVersion } from './compatibility.mjs';
+import { buildHosts, nativeHostVersion } from './compatibility.mjs';
 
-const nativeActivations = buildHost(nativeHostVersion()).activation === 'activation';
+const generation = buildHosts.find(row => row.version === nativeHostVersion());
+const nativeActivations = generation?.activation !== 'continuable';
 const row = (id, name, config, extra = {}) => ({ id, name, ...extra, ...(config ? { config } : {}) });
+// Registry hosts own their native entry points. Older hosts keep the
+// native engine unless a live, resumable OMD provider can replace it.
+const workflow = () => {
+  const native = [row('workflow-ptc', '@deepseek-ai/dsh-workflow-ptc'), row('tool-workflow', '@deepseek-ai/dsh-tool-workflow')];
+  return nativeRegistry ? native : [
+    ...native.map(entry => ({ ...entry, disabled: true })),
+    row('omaa-workflow-controller', 'oh-my-agents-above-all/workflow-controller', { native }),
+  ];
+};
 const planSection = 'You are in plan mode. Research the workspace and ask questions without changing project files. Use the available read-only shell for research commands; its file restrictions cannot be widened in this mode. Produce a complete implementation plan. When ready, call exit_plan_mode alone with the complete plan Markdown, starting with a # heading. Implement only after the user approves the plan or selects the default mode. Follow the current tool schemas and runtime policy.';
 const composition = product => [
   row('agent-instructions', '@deepseek-ai/dsh-agent-instructions', { maxBytes: 65536 }),
@@ -22,10 +33,9 @@ const composition = product => [
     row('tool-present', '@deepseek-ai/dsh-tool-present'),
   ],
     row('delegation', 'cordis:group', [
-      row('workflow-ptc', '@deepseek-ai/dsh-workflow-ptc'),
-      row('tool-workflow', '@deepseek-ai/dsh-tool-workflow'),
+      ...workflow(),
       row('tool-subagent-control', '@deepseek-ai/dsh-tool-subagent-control'),
-      row('tool-subagent', '@deepseek-ai/dsh-tool-subagent', { provider: 'spawn', toolName: 'subagent', modelSelectionSettings: true,
+      row('tool-subagent', '@deepseek-ai/dsh-tool-subagent', { provider: 'spawn', toolName: 'subagent', ...generation?.version === '0.3.0-alpha.1' ? { modelSelection: true, modelDiscovery: true } : { modelSelectionSettings: true },
         ...nativeActivations ? {} : { backgroundMode: 'continuable' } }),
     ], { group: true, isolate: { workflowEngine: true } }),
   ...product.id === 'pi' ? [] : [

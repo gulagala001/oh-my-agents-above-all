@@ -16,6 +16,7 @@ export function PiBranches({ settings, uiWorkspace, sessions, visible = true }) 
   useEffect(() => {
     if (enabled && visible) controller.refresh().catch(error => { if (settings.getSnapshot().sessionId === id && settings.getSnapshot().data?.product?.id === 'pi') setError(error.message); });
   }, [controller, id, enabled, visible, current.data?.running]);
+  const branches = useMemo(() => branchTreeRows(state.data?.branches ?? []), [state.data?.branches]);
   if (!enabled || !visible) return null;
   const data = state.sessionId === id && state.data?.sessionId === id ? state.data : null;
   const busy = state.loading || state.saving || current.loading || current.saving, canFork = !busy && !state.result?.sessionId && !current.loading && !current.saving && !current.error && !current.data.running && data?.canFork;
@@ -26,7 +27,7 @@ export function PiBranches({ settings, uiWorkspace, sessions, visible = true }) 
     <header><h3>分支树</h3><Button type="button" disabled={busy} onClick={() => run(() => controller.refresh())}>刷新分支</Button></header>
     <p className="omaa-pi-branch-help">每条分支是一个原生 DSH 会话，共享工作目录；切换分支不会还原文件。</p>
     {state.loading && <p role="status">正在读取分支…</p>}
-    {data && <ul className="omaa-pi-branch-tree" aria-label="已有分支">{branchTreeRows(data.branches).map(branch => <li key={branch.sessionId} style={{ '--branch-indent': Math.min(branch.depth, 8) }}>
+    {data && <ul className="omaa-pi-branch-tree" aria-label="已有分支">{branches.map(branch => <li key={branch.sessionId} style={{ '--branch-indent': Math.min(branch.depth, 8) }}>
       <Button type="button" disabled={state.saving || branch.current} aria-current={branch.current ? 'page' : undefined} title={branch.cwd}
         onClick={() => run(() => controller.open(branch.sessionId, id))}>
         <span aria-hidden="true">{branch.depth ? '↳' : '•'}</span><span>{branch.title || '未命名分支'}</span>

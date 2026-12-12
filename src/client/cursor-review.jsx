@@ -2,7 +2,7 @@ import { Button, TextArea, Select, Input } from './ui.jsx';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FileDiff, ReviewLineContext, diffCss } from '../../lib/cursor-native-diff.mjs';
 import { cursorReviewScopes } from '../shared/cursor-review.mjs';
-import { assertCursorReview, cursorReviewFor, cursorReviewed, submitCursorReview } from './cursor-review-state.mjs';
+import { assertCursorReview, cursorReviewFor, reviewMarks, submitCursorReview } from './cursor-review-state.mjs';
 import { gitReviewErrorHint } from './git-review-state.mjs';
 import { checkpointFileAddress } from './checkpoint-navigation.mjs';
 import css from './cursor-review.css';
@@ -36,16 +36,14 @@ export function CursorReview({ settings, sidebarRight, visible = true, navigatio
     else if (!current.data?.running) void store.open();
     void store.metadata(); void store.refreshNotes();
   }, [store, enabled, visible, id, current.data?.running, navigation?.revision]);
-  if (!enabled || !visible || state.sessionId !== id) return null;
   const { summary, detail, notes } = state, diff = detail?.diff, scope = state.options.scope;
+  const { reviewed, reviewedCount, counts } = useMemo(() => reviewMarks(notes, summary, diff?.path), [notes, summary, diff?.path]);
+  if (!enabled || !visible || state.sessionId !== id) return null;
   const busy = state.reading || state.writing || state.notesLoading || state.openingEditor || sending;
   const canSubmit = !busy && !current.loading && !current.saving && !current.error && !current.data.running && !current.data.pendingMode && current.data.mode !== 'plan';
   const canWrite = canSubmit && current.data.mode === 'default';
   const errorHint = state.error && gitReviewErrorHint(state.errorCode, state.error);
   const comments = notes?.comments ?? [], pending = comments.filter(item => item.status === 'draft');
-  const viewComments = comments.filter(item => item.status !== 'resolved' && item.target.revision === summary?.revision && item.target.path === diff?.path);
-  const counts = Object.fromEntries(viewComments.map(item => [item.target.side + ':' + item.target.line,
-    viewComments.filter(other => other.target.side === item.target.side && other.target.line === item.target.line).length]));
   const act = async operation => {
     setError('');
     try { assertCursorReview(settings, id, product); await operation(); }
@@ -120,7 +118,7 @@ export function CursorReview({ settings, sidebarRight, visible = true, navigatio
       {state.editors.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </Select></label></div>
     <p className="omaa-cr-hint">{scope === 'working' ? 'HEAD 与当前文件比较，包含暂存、未暂存和未跟踪文件。' : scope === 'branch' ? '基准分支的共同祖先与 HEAD 比较；未提交内容请在工作区范围审阅。' : scope === 'turn' ? '记录的是该回合修改前后的内容；当前文件可能已经变化。' : '比较保留原始版本与行位置；批注不会自动发送。'}</p>
-    {summary && <div className="omaa-cr-overview"><span>{summary.total} 个文件 · +{summary.added} −{summary.deleted}</span><span>{summary.files.filter(file => cursorReviewed(notes, summary, file.path)).length} / {summary.files.length} 已阅</span>
+    {summary && <div className="omaa-cr-overview"><span>{summary.total} 个文件 · +{summary.added} −{summary.deleted}</span><span>{reviewedCount} / {summary.files.length} 已阅</span>
       <Button size="sm" variant="ghost" disabled={!canSubmit || !summary.files.length} onClick={() => submit('find-issues', { view: { ...state.options, revision: summary.revision } })}>查找范围问题</Button>
     </div>}
     {summary && summary.total > summary.files.length && <p role="status" className="omaa-cr-hint">仅列出前 {summary.files.length} 个文件，请缩小范围；没有将未显示的文件标为已阅。</p>}
@@ -128,7 +126,7 @@ export function CursorReview({ settings, sidebarRight, visible = true, navigatio
     {summary && !summary.files.length && <p className="omaa-cr-empty">此范围没有改动。</p>}
     {summary?.files.length > 0 && <div className="omaa-cr-layout">
       <nav className="omaa-cr-files" aria-label="审阅文件">{summary.files.map(file => <Button type="button" key={file.path} disabled={busy} onClick={() => selectFile(file.path)} aria-current={diff?.path === file.path ? 'true' : undefined} title={file.path}>
-        <span className="omaa-cr-file-name">{cursorReviewed(notes, summary, file.path) ? '✓ ' : ''}{file.path}</span><small>+{file.added} −{file.deleted}</small>
+        <span className="omaa-cr-file-name">{reviewed.has(file.path) ? '✓ ' : ''}{file.path}</span><small>+{file.added} −{file.deleted}</small>
       </Button>)}</nav>
       <div className="omaa-cr-content">{diff && <>
         <div className="omaa-cr-file-head"><strong title={diff.path}>{diff.path}</strong><div>
@@ -140,7 +138,7 @@ export function CursorReview({ settings, sidebarRight, visible = true, navigatio
         <ReviewLineContext.Provider value={{ onSelect: selectLine, counts, selected: editor?.target?.revision === summary.revision && editor.target.path === diff.path ? editor.target : null, disabled: busy || !notes, renderHunkActions: hunkActions }}>
           <div className="omaa-cr-diff"><FileDiff state={diff} split={split} wrap={wrap} t={translate} retry={() => selectFile(diff.path)}/></div>
         </ReviewLineContext.Provider>
-        <div className="omaa-cr-file-actions">{product === 'codex' && (summary.files.find(file => file.path === diff.path)?.actions ?? []).map(action => <Button key={action} size="sm" variant="ghost" disabled={!canWrite} onClick={() => mutate(diff.path, action)}>{actions[action]}</Button>)}<Button size="sm" variant="ghost" disabled={busy || !notes} onClick={() => act(() => store.update({ action: 'mark-reviewed', view: { ...state.options, revision: summary.revision }, path: diff.path, reviewed: !cursorReviewed(notes, summary, diff.path) }))}>{cursorReviewed(notes, summary, diff.path) ? '取消已阅' : '标为已阅'}</Button>
+        <div className="omaa-cr-file-actions">{product === 'codex' && (summary.files.find(file => file.path === diff.path)?.actions ?? []).map(action => <Button key={action} size="sm" variant="ghost" disabled={!canWrite} onClick={() => mutate(diff.path, action)}>{actions[action]}</Button>)}<Button size="sm" variant="ghost" disabled={busy || !notes} onClick={() => act(() => store.update({ action: 'mark-reviewed', view: { ...state.options, revision: summary.revision }, path: diff.path, reviewed: !reviewed.has(diff.path) }))}>{reviewed.has(diff.path) ? '取消已阅' : '标为已阅'}</Button>
           <Button size="sm" variant="ghost" disabled={!canSubmit} onClick={() => submit('find-issues', { view: { ...state.options, revision: summary.revision }, path: diff.path })}>查找此文件问题</Button>
         </div>
       </>}</div>

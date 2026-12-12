@@ -1,3 +1,4 @@
+import { gitEnvironment } from '../../host/git-environment.mjs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { currentDirectory, executionDirectories } from '../../host/working-directory.mjs';
@@ -85,7 +86,7 @@ export function createWorldReads({ ctx, parent, prepared, signal, check, actor, 
       const confined = policy.mode === 'danger-full-access' ? { argv } : await ctx.sandbox.confine(argv, policy, fused);
       assert(); fused.throwIfAborted();
       child = ctx.subprocess.spawn({ argv: confined.argv, cwd,
-        env: { ELECTRON_RUN_AS_NODE: undefined, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
+        env: { ...gitEnvironment, ELECTRON_RUN_AS_NODE: undefined },
         stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }, graceMs: 500, signal: fused });
       processes.add(child);
       const range = rangeOf(child);

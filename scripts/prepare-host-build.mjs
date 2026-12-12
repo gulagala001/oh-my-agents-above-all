@@ -12,7 +12,7 @@ const allowed = resolve(source, '../.local/host-compat-20261015');
 if (dirname(target) !== allowed || !basename(target).startsWith('omaa-')) throw new Error('Host build output must be an owned omaa-* directory.');
 const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
 const feature = splitReleaseVersion(manifest.version).feature.join('.');
-const original = buildHost(manifest.engines.dsh);
+const original = buildHost(manifest.devDependencies['@deepseek-ai/dsh']);
 // A new build directory never overwrites another build or installed profile.
 await mkdir(allowed, { recursive: true });
 await mkdir(target);

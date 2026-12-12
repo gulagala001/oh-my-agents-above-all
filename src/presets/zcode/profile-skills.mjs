@@ -5,10 +5,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { Context, symbols } from '@deepseek-ai/cordis';
 import { createScope, scopeOf, scopeParentOf } from '@deepseek-ai/dsh-scope';
 import SkillRegistry from '@deepseek-ai/dsh-skill';
-import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session';
-import { entryListSchema } from '@deepseek-ai/cordis-plugin-include';
+import { appendPluginRecord, pluginRecordOf } from '../../session-api.mjs';
+import * as include from '@deepseek-ai/cordis-plugin-include';
 import { ownsReservedChild, actorPersona } from '../../host/subagents.mjs';
 import { load } from 'js-yaml';
+const parsePlugins = include.parseEntryYaml ?? (content => load(content, { schema: include.entryListSchema }));
 import { z } from 'zod';
 import { expandProjectSkillDirectory, parseProjectSkill } from './project-skill-parser.mjs';
 import { PROFILE_SKILL_PRESET, PROFILE_SKILL_ADMISSION, PROFILE_SKILL_ROUTING_KEY, PROFILE_SKILL_PRESET_PREFIX, PROFILE_SKILL_SOURCE_EVENTS,
@@ -67,7 +68,7 @@ export async function apply(ctx) {
   const service = ctx.get(SERVICE), identity = native(service);
   if (!identity?.attachPort) throw Error('The root profile skill admission service is unavailable.');
   const realm = ctx[Context.isolate].skills;
-  if (typeof realm !== 'symbol' || realm === ctx.root[Context.isolate].skills)
+  if (typeof realm !== 'symbol' || realm === (ctx[Symbol.for('cordis.root')] ?? ctx.root)[Context.isolate].skills)
     throw Error('The profile skill view must own an explicitly isolated skills realm.');
   // Keep the registration registry outside this preset mount: the public
   // serviceForMount() resolves the first mount-owned service of this name.
@@ -213,7 +214,7 @@ export function installZCodeProfileSkills(ctx) {
         || typeof baseDoc.content !== 'string' || typeof derivedDoc.content !== 'string'
         || Buffer.byteLength(baseDoc.content) > MAX_DECLARATION || Buffer.byteLength(derivedDoc.content) > MAX_DECLARATION)
         throw Error('A complete bounded base and derived preset declaration is required.');
-      const basePlugins = load(baseDoc.content, { schema: entryListSchema }), derivedPlugins = load(derivedDoc.content, { schema: entryListSchema });
+      const basePlugins = parsePlugins(baseDoc.content), derivedPlugins = parsePlugins(derivedDoc.content);
       if (!isDeepStrictEqual(profileSkillPresetPlugins(basePlugins), derivedPlugins))
         throw Error('The restricted preset is not the exact owned skill-isolation recipe of this base declaration.');
       const identity = { baseSha256: sha(baseDoc.content), derivedSha256: sha(derivedDoc.content) };

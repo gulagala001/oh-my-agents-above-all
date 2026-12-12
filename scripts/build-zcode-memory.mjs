@@ -1,3 +1,4 @@
+import { inputRoot, presetInput } from './preset-inputs.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -16,14 +17,14 @@ export async function buildZCodeProjectMemory() {
   for (const name of ['build-inputs.json']) {
     const manifest = JSON.parse(await readFile(join(root, 'src/presets/zcode/sources', name), 'utf8'));
     for (const row of manifest.files) {
-      const data = await readFile(join(root, row.file));
+      const data = await readFile(presetInput(row.file));
       const sha256 = createHash('sha256').update(data).digest('hex');
       const blob = createHash('sha1').update('blob ' + data.length + '\0').update(data).digest('hex');
       if (data.length !== row.bytes || sha256 !== row.sha256 || blob !== row.gitBlobSha1)
         throw Error('Fixed project-memory source changed: ' + row.file);
     }
   }
-  const source = await readFile(join(root, memorySource), 'utf8');
+  const source = await readFile(join(inputRoot, memorySource), 'utf8');
   const provenance = JSON.parse(await readFile(join(root, 'src/presets/zcode/sources/source.json'), 'utf8'));
   const row = provenance.files.find(item => item.file === memorySource.slice('src/presets/zcode/'.length));
   if (!row || row.sha256 !== createHash('sha256').update(source).digest('hex')
@@ -35,7 +36,7 @@ export async function buildZCodeProjectMemory() {
     throw Error('The fixed private memory content function no longer has the expected shape.');
   // Export only the original pure content builder. Token estimation and the
   // original runtime/provider configuration are deliberately outside this port.
-  const result = await build({ stdin: { contents: `export { formatProjectMemoryIndexContent } from ${JSON.stringify(join(root, formatter))};\nexport { buildPersistentAgentMemoryPrompt } from ${JSON.stringify(join(root, profilePrompt))};\nexport ${functions[0].getText(ast)}\n`,
+  const result = await build({ stdin: { contents: `export { formatProjectMemoryIndexContent } from ${JSON.stringify(join(inputRoot, formatter))};\nexport { buildPersistentAgentMemoryPrompt } from ${JSON.stringify(join(inputRoot, profilePrompt))};\nexport ${functions[0].getText(ast)}\n`,
     resolveDir: root, sourcefile: 'zcode-project-memory-port.ts', loader: 'ts' },
     bundle: true, platform: 'node', target: 'node22', format: 'esm', write: false,
     banner: { js: '// Derived from fixed ZCode 3.15.1 (Apache-2.0) and marked 16.4.2 lexer (MIT). See THIRD_PARTY_NOTICES.md.' },

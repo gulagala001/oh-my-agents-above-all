@@ -9,6 +9,7 @@ import { parseSavedWorkflow, SAVED_WORKFLOW_SENTINEL } from '../../../lib/zcode-
 import { createWorldReads } from './world.mjs';
 import { createArtifacts } from './artifacts.mjs';
 import { WorkflowError } from '../../../lib/zcode-artifact-shared.mjs';
+import { createRunFailure } from './run-failure.mjs';
 import { createRunProgress } from './run-progress.mjs';
 import { createRunCache, importCompletedRun, createRunExecution, readRunSettings, retuneRunExecution, actorReplayIdentity, prepareActorReplay } from './run-cache.mjs';
 import { checkedConcurrency, createAskConcurrency } from './concurrency.mjs';
@@ -209,17 +210,11 @@ export function apply(ctx) {
     const policy = ctx.sandboxPolicy.resolve({ session: parent.session }), policyKey = JSON.stringify(policy);
     const concurrency = createAskConcurrency(signal, options.maxConcurrency);
     const ready = Promise.withResolvers(); ready.promise.catch(() => {});
-    const record = { parent, control, concurrency }; let fatalError, journal;
-    let uncertainAfterUserStop = false;
-    const fatal = error => {
-      if (fatalError) return;
-      // A cancelled command can leave external effects unknown. Keep that
-      // evidence and its replay barrier while reporting who stopped the run.
-      uncertainAfterUserStop = signal.aborted && record.stopReason === 'user' && error?.code === 'uncertain_effect';
-      fatalError = error; control.abort(error);
-    };
+    const record = { parent, control, concurrency };
+    const failure = createRunFailure(record), { fatal } = failure;
+    let journal;
     const check = () => {
-      if (fatalError) throw fatalError;
+      if (failure.cause) throw failure.cause;
       signal.throwIfAborted();
       if (ctx.agents.get(parent.id) !== parent || ctx.omaa.modeFor(parent.session) !== 'default'
         || JSON.stringify(ctx.sandboxPolicy.resolve({ session: parent.session })) !== policyKey) { control.abort(Error('The native parent, working mode or workflow permission changed.')); signal.throwIfAborted(); }
@@ -258,7 +253,7 @@ export function apply(ctx) {
             if (!dispatched) await persistObservation(() => actors.settleReplayAsk(args));
             return value;
           } catch (error) {
-            if (fatalError) throw fatalError;
+            if (failure.cause) throw failure.cause;
             if (!dispatched) await persistObservation(() => actors.settleReplayAsk(args, error));
             throw error;
           }
@@ -296,7 +291,7 @@ export function apply(ctx) {
           });
           await persistObservation(() => node.settled(undefined, { cached: !dispatched })); return { ok: true, value };
         } catch (error) {
-          if (fatalError) throw fatalError;
+          if (failure.cause) throw failure.cause;
           if (error?.code === 'uncertain_effect') fatal(error);
           await persistObservation(() => node.settled(error, { cached: !dispatched }));
           return { ok: false, error: { name: error?.name ?? 'Error', code: error?.code ?? 'DriverError', message: error?.message ?? String(error) } };
@@ -357,45 +352,7 @@ export function apply(ctx) {
     };
     const result = (async () => {
       let outcome, began = false;
-      const errorValue = (error, kind = signal.aborted && (!fatalError || uncertainAfterUserStop) ? 'abort' : 'exception') => ({ kind, name: error?.name ?? 'Error',
-        message: error?.message ?? String(error), ...(typeof error?.code === 'string' ? { code: error.code } : {}) });
-      const cleanupFailures = [];
-      const cleanupFailed = (stage, error) => {
-        // At most nine shutdown stages, eight nodes per error and three
-        // levels. Never persist raw Error objects, stacks or unbounded causes.
-        let remaining = 8;
-        const seen = new Set();
-        const read = (value, key) => { try { return value?.[key]; } catch { return undefined; } };
-        const describe = (value, depth = 0) => {
-          remaining--;
-          const name = read(value, 'name'), message = read(value, 'message'), code = read(value, 'code');
-          const raw = typeof message === 'string' ? message
-            : value === null || typeof value !== 'object' && typeof value !== 'function' ? String(value) : 'Unknown cleanup failure';
-          const row = { name: typeof name === 'string' ? name.slice(0, 96) : 'Error', message: raw.slice(0, 512),
-            ...(typeof code === 'string' ? { code: code.slice(0, 96) } : {}) };
-          if (raw.length > 512 || typeof name === 'string' && name.length > 96 || typeof code === 'string' && code.length > 96) row.truncated = true;
-          if (seen.has(value)) { row.truncated = true; return row; }
-          seen.add(value);
-          const errors = read(value, 'errors'), cause = read(value, 'cause');
-          const children = [];
-          if (Array.isArray(errors)) {
-            const count = read(errors, 'length');
-            for (let index = 0; index < Math.min(count, 4); index++) children.push(read(errors, index));
-            if (count > 4) row.truncated = true;
-          }
-          if (cause !== undefined) children.push(cause);
-          for (const child of children) {
-            if (depth >= 2 || remaining === 0) { row.truncated = true; break; }
-            (row.causes ??= []).push(describe(child, depth + 1));
-          }
-          return row;
-        };
-        const detail = describe(error);
-        if (cleanupFailures.length < 9) cleanupFailures.push({ stage, ...detail });
-        outcome.error ??= { kind: 'exception', name: detail.name, message: detail.message,
-          ...(detail.code === undefined ? {} : { code: detail.code }) };
-        outcome.error = { ...outcome.error, cleanupFailures };
-      };
+      const cleanupFailed = (stage, error) => { outcome.error = failure.cleanup(outcome.error, stage, error); };
       try {
         if (ctx.omaa.workflowQuestionRegistries.has(runId)) throw Error('A native workflow question registry already owns this run.');
         const noticeFailure = () => {
@@ -466,20 +423,22 @@ export function apply(ctx) {
         outcome = await ctx.ptcRuntime.run(ctx.ptcRuntime.resolve({ program: programFor(prepared.lowered), bindings: [{ global: 'zcodeHost', functions }],
           cwd: (await directories).cwd, sandboxPolicy: policy, signal, timeoutMs: null }));
         await narration;
-        if (fatalError) outcome = { ...outcome, error: errorValue(fatalError) };
+        if (failure.cause) outcome = { ...outcome, error: failure.value() };
         if (!outcome.error) await journal.finish();
       } catch (error) {
         ready.reject(error);
-        outcome = { error: errorValue(fatalError ?? error) };
+        outcome = { error: failure.value(error) };
       } finally {
-        control.abort(Error('Workflow execution ended.'));
+        failure.endExecution();
         notices?.close();
         try {
           // An exceptional/cancelled PTC exit can bypass the normal narration
           // join. Its accepted host writes must settle before final run storage.
           await narration;
           if (narrationFailed && narrationFailure !== signal.reason) cleanupFailed('narration', narrationFailure);
-          const closed = await Promise.allSettled([actors?.close({ persistDrain: began }), world?.close(), artifacts?.close(), holes?.close()]);
+          const closed = await Promise.allSettled([
+            () => actors?.close({ persistDrain: began }), () => world?.close(), () => artifacts?.close(), () => holes?.close(),
+          ].map(async close => close()));
           for (const [index, value] of closed.entries()) {
             if (value.status === 'rejected') cleanupFailed(['actors', 'world', 'artifacts', 'holes'][index], value.reason);
           }
@@ -487,7 +446,7 @@ export function apply(ctx) {
           try { await journal?.dispose(outcome.error ? Object.assign(Error(outcome.error.message), { code: outcome.error.code }) : undefined); }
           catch (error) { cleanupFailed('journal', error); }
           if (began) {
-            if (fatalError) outcome.error ??= errorValue(fatalError);
+            if (failure.cause) outcome.error = failure.value();
             try { await cache.flush(); }
             catch (error) { cleanupFailed('cache', error); }
             try { await runProgress.finish(outcome); await runProgress.flush(); }

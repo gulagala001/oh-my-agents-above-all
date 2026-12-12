@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,8 +7,8 @@ import ts from 'typescript';
 import { createHash } from 'node:crypto';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const snapshots = join(root, 'src/presets/zcode/sources/upstream/apps/zcode-cli/packages');
-const currentSnapshots = join(root, 'src/presets/zcode/sources/upstream-3.15.1');
+const snapshots = join(inputRoot, 'src/presets/zcode/sources/upstream/apps/zcode-cli/packages');
+const currentSnapshots = join(inputRoot, 'src/presets/zcode/sources/upstream-3.15.1');
 const banner = '// Derived from fixed Apache-2.0 ZCode world-read sources; see THIRD_PARTY_NOTICES.md.\n';
 
 function replaceImport(source, from, to) {

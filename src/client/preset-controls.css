@@ -1,7 +1,7 @@
 .omaa-preset-chip { box-sizing:border-box; display:inline-flex; align-items:center; gap:4px; min-width:0; min-height:24px; max-width:128px; border:0; border-radius:6px; background:transparent; color:var(--dsw-alias-label-secondary); padding:3px 6px; font:inherit; font-size:11px; line-height:16px; cursor:pointer; white-space:nowrap; }
 .omaa-preset-chip:hover { background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-primary); }
 .omaa-preset-chip-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.omaa-preset-chip small { flex-shrink:0; color:var(--dsw-alias-label-tertiary); font-size:10px; }
+.omaa-preset-chip small { min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--dsw-alias-label-tertiary); font-size:10px; }
 .omaa-preset-chip-chevron { flex-shrink:0; width:9px; text-align:center; }
 .omaa-preset-controls { box-sizing:border-box; width:100%; min-width:0; max-width:700px; margin:0 auto; padding:20px; color:var(--dsw-alias-label-primary); font-family:inherit; font-size:13px; container-type:inline-size; container-name:omaa-preset-settings; overflow-wrap:anywhere; }
 .omaa-preset-controls h2 { font-size:17px; font-weight:600; margin:0 0 6px; }
@@ -12,7 +12,7 @@
 .omaa-session-state { flex-shrink:0; font-size:11px; line-height:1.5; padding:2px 6px; border-radius:4px; background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-secondary); }
 .omaa-session-state[data-state="error"],.omaa-preset-chip[data-state="error"] { color:var(--dsw-alias-state-error-primary); }
 .omaa-session-state[data-state="running"],.omaa-preset-chip[data-state="running"] small { color:var(--dsw-alias-brand-primary); }
-.omaa-setting-row { display:flex; align-items:center; justify-content:space-between; gap:16px; min-width:0; min-height:39px; margin:12px 0; }
+.omaa-setting-row { display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0; min-height:34px; margin:9px 0; }
 .omaa-setting-row > span:first-child { min-width:0; }
 .omaa-setting-row > :is(.omaa-select,.omaa-input,.omaa-setting-value) { width:60%; min-width:0; flex-shrink:0; }
 .omaa-setting-value { box-sizing:border-box; padding:6px 0; }
@@ -20,10 +20,18 @@
 .omaa-enhancement-work-mode { margin-top:4px; }.omaa-enhancement-work-mode .omaa-help { margin-bottom:9px; }
 .omaa-error { color:var(--dsw-alias-state-error-primary); font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .omaa-preset-chip:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
-/* DSH 0.2.1's native header is a grid; the pinned Codex adapter places the
-   same children as one horizontal title bar, above its 58px-inset pane. */
-html[data-omaa-theme="codex-desktop"][data-omd-layout="codex-desktop"] .wSkVaW_header { display:flex; align-items:center; }
-@container omaa-preset-settings (max-width:380px) {
+.omaa-shortcuts { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 16px; }
+.omaa-shortcuts:empty { display:none; }
+.omaa-shortcuts .omaa-button { min-height:32px; padding-inline:12px; font-size:12px; font-weight:500; }
+.omaa-shortcuts .omaa-button:first-child {
+  color:var(--dsw-alias-label-primary);
+  background:var(--dsw-alias-interactive-bg-hover);
+  border-color:var(--dsw-alias-border-l2);
+}
+.omaa-shortcuts .omaa-button:hover { background:var(--dsw-alias-interactive-bg-active); }
+.omaa-session-tools { min-width:0; scroll-margin-top:10px; }
+.omaa-session-tools:focus-visible { outline:2px solid var(--dsw-alias-state-business-primary); outline-offset:-3px; }
+@container omaa-preset-settings (max-width:272px) {
   .omaa-setting-row:has(.omaa-select),.omaa-setting-row:has(.omaa-setting-value) { flex-direction:column; align-items:stretch; gap:6px; }
   .omaa-setting-row > :is(.omaa-select,.omaa-input,.omaa-setting-value) { width:100%; }
   .omaa-form-group { padding:10px; }

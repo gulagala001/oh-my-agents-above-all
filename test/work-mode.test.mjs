@@ -45,6 +45,21 @@ test('OMAA keeps the current Ultra strategy distinct from the saved next-turn ch
   assert.equal(value.enhancementWorkModeActive, true);
 });
 
+test('work controls honor the active agent and a direct denial wins over stale declarations', async t => {
+  const { hub, agent, session } = await fixture(t);
+  for (const shape of ['get', 'schemas', 'getAll', 'none']) {
+    for (const enabled of [true, false]) {
+      const declarations = [{ name: 'other' }, ...(enabled ? [{ name: 'workflow' }] : [])];
+      const tools = shape === 'none' ? undefined : shape === 'get'
+        ? { get(name, scope) { assert.equal(scope, agent); return declarations.find(item => item.name === name); },
+          schemas: () => [{ name: 'workflow' }] }
+        : { [shape](scope) { assert.equal(scope, agent); return declarations; } };
+      agent.ctx.get = key => key === 'tools' ? tools : undefined;
+      assert.equal((await hub.inspect(session.id)).value.enhancementWorkModeAvailable, shape !== 'none' && enabled);
+    }
+  }
+});
+
 test('OMAA waits for bridge inspection instead of publishing a transitional mode', async t => {
   const f = await fixture(t);
   let complete;

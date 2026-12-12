@@ -1,3 +1,4 @@
+import { toolSchemas } from '../../host/tool-view.mjs';
 import { createUserMessage, boundContextSummary } from '@deepseek-ai/dsh-llm';
 import { capClosingContent, closingOutputPage, completionBytes, completionTextBlocks, nativeSettlementContent } from './completion-preview.mjs';
 
@@ -23,7 +24,7 @@ export function createGrokCompletionReceipts({ ctx, records, checkIdentity, seri
     checkIdentity(agent);
     if (proof && (proof.parent !== agent || proof.session !== agent.session)) throw Error('Completion notice owner changed.');
   }
-  const toolAvailable = agent => ctx.tools.schemas(agent).some(tool => tool.name === 'scheduler_output');
+  const toolAvailable = agent => toolSchemas(ctx, agent).some(tool => tool.name === 'scheduler_output');
   const add = (pending, message, origin, output) => {
     if (notices.size >= MAX_PENDING || notices.has(message.id)) return;
     const proof = { pending, parent: pending.scope.agent, session: pending.scope.agent.session,

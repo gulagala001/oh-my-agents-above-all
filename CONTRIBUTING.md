@@ -13,6 +13,8 @@ pnpm build
 npm pack
 ```
 
+首次执行 `prepare-host-sdk.mjs` 或 `pnpm build` 需要 Git 和 GitHub 连接。Grok、Pi 和 ZCode 的上游构建输入按清单中的提交、路径、字节数与 SHA-256 还原到 `.cache/preset-inputs/`。已有依赖和 SDK 时，可在断网前复制这份缓存到相同版本的工作区，并用 `npm run sources:check -- --offline` 检查。校验失败时移走损坏的缓存目录，再联网运行 `npm run sources:check`。安装包自带运行所需的代码和资源。
+
 主分支精确绑定 DSH `0.2.2-rc.3` SDK。旧 DSH 版本使用各自的固定 tag，里面保存对应的源码、组件、生成配置和依赖锁；不能只改版本声明来生成旧版本的包。切换宿主必须使用完整独立构建，不能仅更改包名或放宽 peer。按实际改动选择必要的定点检查，避免无关矩阵。
 
 ## 发行
@@ -29,7 +31,7 @@ CI 冻结安装当前宿主依赖、构建并检查实际包。tag workflow 仅�
 
 原创贡献采用 Apache-2.0。保留第三方许可、署名、固定来源与适配说明；Cursor 样本权利边界见 [许可范围](LICENSING.md)。测试保留维护所需的合成 fixture，使用隔离临时目录，不提交真实会话或账号数据。
 
-ZCode 的构建输入保存在 `src/presets/zcode/sources/`：`source.json` 记录产品来源，`build-inputs.json` 记录记忆、profile、日历和子任务结果协议构建输入，以及定时定义／次数生命周期、MCP 借用／子任务工具限制参照的原文和哈希，`temporal.json` 固定 Temporal／JSBI 构建字节。更新源码时同步清单与许可，构建会校验实际输入。`build-zcode-calendar.mjs` 提取原厂日历计算与规则等价函数；宿主接线和持久更新在 calendar-chain／finite-schedule 模块中维护。`build-zcode-compiler.mjs` 还生成纯 ask 协议模块，原生回合与收据适配保持在 `actors.mjs`／`run-cache.mjs` 中。`upstream/` 与 `upstream-3.15.1/` 分别保留仍有消费者的固定版本；不要将临时研究副本放入这些目录。恢复报告、测试流水与历史备份只留本地；公开文件门禁同时禁止 `docs/recovery/` 和本地快照文件。
+ZCode 的构建清单保存在 `src/presets/zcode/sources/`：`source.json` 记录产品来源，`build-inputs.json` 记录记忆、profile、日历和子任务结果协议构建输入，以及定时定义／次数生命周期、MCP 借用／子任务工具限制参照的原文和哈希，`temporal.json` 固定 Temporal／JSBI 构建字节。更新源码时同步清单与许可，构建会校验实际输入。`build-zcode-calendar.mjs` 提取原厂日历计算与规则等价函数；宿主接线和持久更新在 calendar-chain／finite-schedule 模块中维护。`build-zcode-compiler.mjs` 还生成纯 ask 协议模块，原生回合与收据适配保持在 `actors.mjs`／`run-cache.mjs` 中。缓存中的 `upstream/` 与 `upstream-3.15.1/` 分别还原仍有消费者的固定版本；不要将临时研究副本放入这些目录。恢复报告、测试流水与历史备份只留本地；公开文件门禁同时禁止 `docs/recovery/` 和本地快照文件。
 
 自有表单控件统一通过 `src/client/ui.jsx` 使用宿主组件，文本域与下拉框沿用原生语义及共享 token；布局样式保持在各自面板，不向上游图或原生比较控件施加通用按钮／输入样式。`test/settings-ui-native.test.mjs` 在隔离的 DSH 里检查实际控件、主题、布局与保存；组件行为测试用的是基础控件替身，原生界面以这项检查为准。此原生界面检查目前按需执行，尚未接入 CI。
 

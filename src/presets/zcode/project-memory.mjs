@@ -80,10 +80,10 @@ async function assembleProjectMemory(ctx, context, assembly, shutdown) {
   }
   check();
   const text = formatted ? 'Index from the explicitly selected directory ' + JSON.stringify(selected.root) + ':\n\n' + formatted : notice;
-  const contexts = [...assembly.contexts, { name: 'omaa:zcode-project-memory', interpolate: false, text: background(text) }];
+  const contexts = [...assembly.contexts, { name: 'omaa:zcode-project-memory', order: 84, interpolate: false, text: background(text) }];
   const tools = new Set(assembly.tools.map(tool => tool.name));
   if (maintenanceRoot && mode === 'default' && tools.has('write') && tools.has('edit')) {
-    return { ...assembly, contexts, sections: [...assembly.sections, { name: 'omaa:zcode-project-memory-maintenance', interpolate: false,
+    return { ...assembly, contexts, sections: [...assembly.sections, { name: 'omaa:zcode-project-memory-maintenance', order: 84, interpolate: false,
       text: buildMemoryContent(maintenanceRoot, 'default-index').replaceAll('Write tool', 'write tool') }] };
   }
   return { ...assembly, contexts };

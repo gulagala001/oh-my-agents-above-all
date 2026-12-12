@@ -59,13 +59,11 @@ for (const order of ['omaa-first','omd-first']) test(`native frontend preserves 
   const load = async () => {
     await context.clearCookies(); await context.addCookies(f.cookie.split('; ').map(value => { const at = value.indexOf('='); return { name: value.slice(0,at), value: value.slice(at+1), url: f.origin }; }));
     await page.goto(f.origin); const welcome = page.getByRole('button', { name: /^(Continue|继续)$/, exact: true });
-    if (!checks.length) { await welcome.waitFor({ state: 'visible' }); await welcome.click(); }
-    else {
-      // Boot/reload hydration can publish the notice after the shell. Await
-      // its real visibility before deciding this owned profile dismissed it.
-      try { await welcome.waitFor({ state: 'visible', timeout: 3000 }); await welcome.click(); }
-      catch (error) { if (await welcome.count() || !await page.getByRole('button', { name: /^(Settings|设置)$/, exact: true }).isVisible()) throw error; }
-    }
+    // A returning profile can open directly into the tree. The welcome
+    // dialog remains visible briefly while the outgoing animation completes.
+    if (checks.length) await welcome.or(page.getByRole('treeitem').first()).first().waitFor();
+    if (!checks.length || await welcome.isVisible()) await welcome.click();
+    await welcome.waitFor({ state: 'hidden' });
     await page.locator('[data-omd-surface="sidebar"]').waitFor();
     await expandSessions();
   };
@@ -106,6 +104,31 @@ for (const order of ['omaa-first','omd-first']) test(`native frontend preserves 
     for (const mode of ['light','dark']) {
       await panel.getByLabel('明暗模式', { exact: true }).selectOption(mode); await page.locator(`html[data-appearance="${mode}"]`).waitFor();
       assert.equal((await markers(`${product.id}/${mode}/product`)).owner.owner, 'omaa');
+      if (product.id === 'codex') {
+        const black = 'rgb(0, 0, 0)', white = 'rgb(255, 255, 255)';
+        const expected = mode === 'light' ? [black, white] : [white, black];
+        const bubble = page.locator('[data-message-bubble]').first();
+        await bubble.waitFor();
+        await until(async () => await bubble.evaluate((node, [bg, fg]) =>
+          getComputedStyle(node).backgroundColor === bg && getComputedStyle(node.querySelector('span') ?? node).color === fg, expected));
+        const positions = await page.locator('[data-conversation-tabs]').evaluate(list => {
+          const tabs = [...list.querySelectorAll('[role="tab"]')];
+          const menu = list.parentElement.querySelector('[aria-haspopup="menu"]');
+          return [...tabs, menu].map(node => {
+            const { left, right, top, bottom } = node.getBoundingClientRect();
+            return { left, right, top, bottom };
+          });
+        });
+        assert(positions.length >= 2);
+        for (const [index, a] of positions.entries()) {
+          assert(a.right > a.left && a.bottom > a.top);
+          for (const b of positions.slice(index + 1)) {
+            assert(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+              'Tab hit targets must not overlap each other or the More menu');
+          }
+        }
+        checks.push({ label: product.id + '/' + mode, bubble: expected, positions });
+      }
       await keyboard(ids[product.id], `${product.id}/${mode}/product`); await page.screenshot({ path: join(directory, `${product.id}-${mode}.png`), fullPage: true });
     }
     for (const target of ['host','omd','product']) {

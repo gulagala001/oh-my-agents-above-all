@@ -2,12 +2,61 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { symbols } from '@deepseek-ai/cordis';
-import { methods, piRequestHook } from '../../lib/pi-native-loop.mjs';
+import * as llm from '@deepseek-ai/dsh-llm';
+import { nativeRegistry as registryHost } from './tool-view.mjs';
+
+const legacy = registryHost ? null : await import('../../lib/pi-native-loop.mjs');
+
+// DSH 0.3 freezes the request before the provider waterfall. Observe the
+// public stream and settle the preceding step at the next awaited boundary.
+// Do not install a copy of the host's private loop or mutate its requests.
+function observePiLoop(agent, hooks) {
+  const ctx = agent.ctx;
+  const owns = other => (other?.[symbols.original] ?? other) === (agent[symbols.original] ?? agent);
+  let start;
+  async function finish(signal) {
+    if (start === undefined) return;
+    const firstSeq = start;
+    start = undefined;
+    await hooks.afterStep?.(firstSeq, undefined, signal);
+  }
+  const listeners = [
+    ctx.on('agent/pre-step', async ({ agent: current, signal }, next) => {
+      if (owns(current)) await finish(signal);
+      return next();
+    }, { prepend: true }),
+    ctx.on('agent/request', ({ agent: current }, next) => {
+      if (owns(current)) start = agent.session.seq;
+      return next();
+    }),
+    ctx.on('llm/stream', async function* (request, next) {
+      if (request.sessionId !== agent.session.id || !llm.isAgentLoopRequest?.(request) || !hooks.observeStream()) return yield* next();
+      const live = new llm.BlockAssembler();
+      await hooks.stream('start', live, request, request.signal);
+      for await (const chunk of next()) {
+        live.push(chunk);
+        await hooks.stream('chunk', live, request, request.signal, chunk);
+        yield chunk;
+      }
+    }, { global: true }),
+    ctx.on('agent/turn-stopping', async ({ agent: current, signal }) => {
+      if (!owns(current)) return;
+      await finish(signal);
+      await hooks.settle?.(signal);
+    }),
+    ctx.on('agent/status', ({ agent: current, status }) => {
+      if (owns(current) && status === 'idle') start = undefined;
+    }),
+  ];
+  return () => { for (const dispose of listeners) dispose(); };
+}
 
 const binding = JSON.parse(readFileSync(new URL('../presets/pi/source.json', import.meta.url), 'utf8')).nativeLoopAdapter;
 const hash = value => createHash('sha256').update(value).digest('hex');
 let checked = false;
 export function installPiLoop(agent, hooks) {
+  if (registryHost) return observePiLoop(agent, hooks);
+  const { methods, piRequestHook } = legacy;
   const native = agent?.[symbols.original] ?? agent;
   if (!checked) {
     const require = createRequire(import.meta.url);

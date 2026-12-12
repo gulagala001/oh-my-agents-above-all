@@ -15,7 +15,7 @@ const names = (value, limit = MAX_TOOLS) => Array.isArray(value) && value.length
 export const OWNED_MCP_SNAPSHOT_VERSION = 1;
 export function installZCodeMcpOwnership(ctx) {
   const layers = new Map(), tombstones = new WeakMap(), activeRecords = new Set(), pending = new Set(), leases = new Set(), borrows = new Set();
-  const globalKey = original(ctx.root), diagnostics = [];
+  const globalKey = original((ctx[Symbol.for('cordis.root')] ?? ctx.root)), diagnostics = [];
   let closed = false, closePromise, unprovide;
   const track = work => {
     const result = Promise.resolve(work); pending.add(result);
@@ -195,7 +195,7 @@ export function installZCodeMcpOwnership(ctx) {
         try {
           checkChild();
           const registry = child.ctx.tools;
-          const visible = new Set(registry.schemas(childKey).map(tool => tool.name));
+          const visible = new Set((registry.getAll ? registry.getAll(childKey) : registry.schemas(childKey)).map(tool => tool.name));
           if (toolNames.some(name => !visible.has(name))) throw Error('Borrowing cannot add a tool absent from the child’s current native authority.');
           const allowed = [...toolNames, ...nativeToolNames];
           filters.push(registry.restrict({ allow: allowed.filter(name => registry.get(name, scopeParentOf(childKey))) }));

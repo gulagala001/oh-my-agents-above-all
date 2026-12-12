@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { splitReleaseVersion as parseRelease, compareFeatures, alignedVersion, supportsHostVersion, validationHosts } from './host/compatibility.mjs';
+import { splitReleaseVersion as parseRelease, compareFeatureParts, alignedVersion, supportsHostVersion, validationHosts } from './host/compatibility.mjs';
 
+const transaction = Symbol.for('omd.plugin-preflight.transaction.v1');
+const installationOf = row => row && ({ enabled: row.enabled, installed: row.installed, source: row.source, version: row.version });
+const sameInstall = (before, after) => before?.version === after?.version && before?.enabled === after?.enabled
+  && before?.installed === after?.installed && before?.source === after?.source;
 const REPO = 'gulagala001/oh-my-agents-above-all';
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
 const OMD_REPO = 'gulagala001/oh-my-dsh';
@@ -16,17 +20,17 @@ export function splitReleaseVersion(version, product = 'omaa') {
 function compare(left, right, product) {
   const a = splitReleaseVersion(left, product), b = splitReleaseVersion(right, product);
   if (a.host !== b.host && product === 'omd') throw fail('发行与当前 DSH 宿主不匹配');
-  return compareFeatures(left, right, product);
+  return compareFeatureParts(a.feature, b.feature);
 }
 function published(release, product = 'omaa', repository = REPO) {
   if (!release || release.draft !== false || !release.published_at || !Array.isArray(release.assets)) throw fail('GitHub 发行尚未发布或附件无效');
   const version = release.tag_name?.replace(/^v/, '');
-  splitReleaseVersion(version, product);
+  const parsed = splitReleaseVersion(version, product);
   if (release.tag_name !== `v${version}` || release.html_url !== `https://github.com/${repository}/releases/tag/${release.tag_name}`) throw fail('GitHub 发行来源或 tag 无效');
-  return version;
+  return { version, ...parsed };
 }
 function asset(release, filename, repository = REPO) {
-  const found = release.assets.filter(row => row.name === filename && row.state === 'uploaded');
+  const found = release.assets.filter(row => row?.name === filename && row.state === 'uploaded');
   const expected = `https://github.com/${repository}/releases/download/${release.tag_name}/${filename}`;
   if (found.length !== 1 || found[0].browser_download_url !== expected) throw fail(`发行缺少匹配附件：${filename}`);
   return expected;
@@ -50,6 +54,7 @@ export function createUpdates({ currentVersion = RUNNING_VERSION, hostVersion = 
   if (!supportsHostVersion(hostVersion)) throw fail('当前 DSH 尚未在兼容范围内验证');
   const shutdown = new AbortController();
   let pair = null, checkedAt = null, checkError = '', checking = null, job = null, closed = false;
+  let installation;
   let currentOmdVersion = getOmdVersion(), state = { phase: 'idle', target: null, targetVersion: null, error: '', installed: [] };
   const request = url => fetchImpl(url, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'OhMyAgentsAboveAll-Updates' },
@@ -57,8 +62,15 @@ export function createUpdates({ currentVersion = RUNNING_VERSION, hostVersion = 
   });
   const read = async (url, limit = 1024 * 1024) => JSON.parse(await boundedText(await request(url), limit));
   const readText = async (url, limit = 65536) => boundedText(await request(url), limit);
-  async function releaseInventory(repository) {
-    const releases = [], seenPages = new Set();
+  async function readTogether(requests) {
+    const settled = await Promise.allSettled(requests);
+    const failed = settled.find(row => row.status === 'rejected');
+    if (failed) throw failed.reason;
+    return settled.map(row => row.value);
+  }
+  async function latest(repository, product) {
+    const seenPages = new Set();
+    let best;
     // GitHub orders by publication, not product version. Complete pagination
     // for both products; new feature series and growing history need no code edit.
     for (let page = 1; ; page++) {
@@ -67,8 +79,23 @@ export function createUpdates({ currentVersion = RUNNING_VERSION, hostVersion = 
       if (!Array.isArray(rows) || rows.length > 100) throw fail('GitHub 发行列表无效');
       const key = JSON.stringify(rows.map(row => row?.tag_name));
       if (seenPages.has(key)) throw fail('GitHub 发行分页重复，尚未确认最新兼容版本');
-      seenPages.add(key); releases.push(...rows);
-      if (rows.length < 100) return releases;
+      seenPages.add(key);
+      for (const release of rows) {
+        let candidate;
+        try { candidate = published(release, product, repository); } catch { continue; }
+        const order = best ? compareFeatureParts(candidate.feature, best.feature) : 1;
+        if (order < 0 || order === 0 && best.host === hostVersion) continue;
+        // An OMAA tag can contain packages for multiple hosts. At equal
+        // feature versions the current host's own tag is authoritative, even
+        // if incomplete. Never silently downgrade past a broken latest tag.
+        if (candidate.host !== hostVersion) {
+          if (product !== 'omaa') continue;
+          const filename = PACKAGE.omaa + '-' + alignedVersion(hostVersion, 'omaa', candidate.feature.join('.')) + '.tgz';
+          if (!release.assets.some(item => item?.name === filename && item.state === 'uploaded')) continue;
+        }
+        best = { ...candidate, release };
+      }
+      if (rows.length < 100) return best;
     }
   }
   async function readPackage(release, product, version) {
@@ -83,26 +110,20 @@ export function createUpdates({ currentVersion = RUNNING_VERSION, hostVersion = 
     return { version, url, sha256: metadata.sha256, filename };
   }
   async function currentOfficialOmd() {
-    let version, release;
-    for (const row of await releaseInventory(OMD_REPO)) {
-      let candidate;
-      try { candidate = published(row, 'omd', OMD_REPO); } catch { continue; }
-      if (splitReleaseVersion(candidate, 'omd').host !== hostVersion) continue;
-      if (!release || compare(candidate, version, 'omd') > 0) { version = candidate; release = row; }
-    }
-    if (!release) throw fail('尚未找到已发布且匹配当前宿主的官方 OMD 发行');
-    const tag = `v${version}`;
-    if (release.draft !== false || !release.published_at || release.tag_name !== tag
-      || release.html_url !== `https://github.com/${OMD_REPO}/releases/tag/${tag}` || !Array.isArray(release.assets)) throw fail('官方 OMD 发行来源或 tag 无效');
+    const selected = await latest(OMD_REPO, 'omd');
+    if (!selected) throw fail('尚未找到已发布且匹配当前宿主的官方 OMD 发行');
+    const { version, release } = selected, tag = release.tag_name;
     const filename = `${PACKAGE.omd}-${version}.tgz`, url = asset(release, filename, OMD_REPO);
-    const metadata = await read(asset(release, 'metadata.json', OMD_REPO), 65536);
+    const metadataUrl = asset(release, 'metadata.json', OMD_REPO);
     const sumsUrl = asset(release, 'SHA256SUMS', OMD_REPO);
+    const [metadata, sums, tagRef] = await readTogether([read(metadataUrl, 65536), readText(sumsUrl),
+      read(`https://api.github.com/repos/${OMD_REPO}/git/ref/tags/${tag}`)]);
+
     if (metadata.schema !== 1 || metadata.name !== PACKAGE.omd || metadata.version !== version || metadata.hostVersion !== hostVersion
       || metadata.file !== filename || !/^[a-f0-9]{64}$/.test(metadata.sha256) || !/^[a-f0-9]{40}$/.test(metadata.sourceCommit)) throw fail('官方 OMD 元数据与目标包不一致');
-    const sums = await readText(sumsUrl);
     const matches = sums.split(/\r?\n/).filter(line => line === `${metadata.sha256}  ${filename}`);
     if (matches.length !== 1) throw fail('官方 OMD checksum 与元数据不一致');
-    let object = (await read(`https://api.github.com/repos/${OMD_REPO}/git/ref/tags/${tag}`)).object;
+    let object = tagRef.object;
     const seen = new Set();
     while (object?.type === 'tag') {
       if (!/^[a-f0-9]{40}$/.test(object.sha) || seen.has(object.sha) || seen.size >= 8) throw fail('官方 OMD tag 链无效');
@@ -119,55 +140,50 @@ export function createUpdates({ currentVersion = RUNNING_VERSION, hostVersion = 
     const omaa = bundles.find(row => row.name === PACKAGE.omaa), omd = bundles.find(row => row.name === PACKAGE.omd && row.installed);
     if (!currentOmdVersion && omd?.version) currentOmdVersion = getOmdVersion() ?? omd.version;
     if (currentOmdVersion && splitReleaseVersion(currentOmdVersion, 'omd').host !== hostVersion) throw fail('当前 OMD 与 DSH 宿主不匹配，请通过原安装方式修复');
-    return { manager, omaa, omd };
+    return { manager, omaa: omaa && { ...omaa }, omd: omd && { ...omd } };
   }
   const newer = (left, right, product) => { try { return compare(left, right, product) > 0; } catch { return false; } };
-  const snapshot = () => ({ ...state, installed: [...state.installed], currentVersion, hostVersion,
+  const operation = () => ({ ...state, installed: state.installed.map(item => ({ ...item })) });
+  const snapshot = () => ({ ...operation(), currentVersion, hostVersion,
     currentOmdVersion, latestVersion: pair?.omaa.version ?? null, latestOmdVersion: pair?.omd?.version ?? null,
     releaseTag: pair?.tag ?? null, releaseNotesUrl: pair?.url ?? RELEASES_URL, checkedAt,
-    error: state.error || checkError, checking: Boolean(checking), stale: Boolean(checkError && checkedAt),
+    error: state.error || checkError, checking: Boolean(checking), stale: Boolean(checkError && checkedAt !== null),
     updateAvailable: Boolean(pair && newer(pair.omaa.version, currentVersion, 'omaa')),
     omdUpdateAvailable: Boolean(pair?.omd && currentOmdVersion && newer(pair.omd.version, currentOmdVersion, 'omd')),
   });
   async function check(force = false) {
-    if (checking) return checking;
     if (closed) throw fail('更新服务已停止，请重启 DSH');
-    if (!force && checkedAt !== null && now() - checkedAt < 5 * 60 * 1000) return snapshot();
+    if (checking) { await checking; return snapshot(); }
+    const age = now() - checkedAt;
+    if (!force && checkedAt !== null && age >= 0 && age < 5 * 60 * 1000) return snapshot();
     checking = (async () => {
       try {
-        const { omd } = await inventory();
-        const rows = await releaseInventory(REPO);
-        const eligible = rows.filter(row => {
-          try { published(row); return true; } catch { return false; }
-        }).sort((a, b) => compareFeatures(a.tag_name.slice(1), b.tag_name.slice(1)));
-        // A main tag may use alpha while carrying the rc.2 artifact. Preserve
-        // that shared OMAA suffix and choose only the current host's package.
-        const release = eligible.findLast(row => {
-          const feature = published(row) && splitReleaseVersion(row.tag_name.slice(1)).feature.join('.');
-          const filename = `${PACKAGE.omaa}-${alignedVersion(hostVersion, 'omaa', feature)}.tgz`;
-          return splitReleaseVersion(row.tag_name.slice(1)).host === hostVersion
-            || row.assets.some(item => item.name === filename && item.state === 'uploaded');
-        });
-        if (!release) throw fail('尚未找到已发布且受支持的 OMAA 发行');
-        const feature = splitReleaseVersion(published(release)).feature.join('.');
-        const omaa = await readPackage(release, 'omaa', alignedVersion(hostVersion, 'omaa', feature));
-        const omdNames = release.assets.map(row => row.name).filter(name => {
-          if (!name.startsWith(`${PACKAGE.omd}-`) || !name.endsWith('.tgz')) return false;
+        const { omaa: original, omd } = await inventory();
+        const selected = await latest(REPO, 'omaa');
+        if (!selected) throw fail('尚未找到已发布且受支持的 OMAA 发行');
+        const { release, feature } = selected;
+        const version = alignedVersion(hostVersion, 'omaa', feature.join('.'));
+        const omdNames = release.assets.map(row => row?.name).filter(name => {
+          if (typeof name !== 'string' || !name.startsWith(`${PACKAGE.omd}-`) || !name.endsWith('.tgz')) return false;
           try { return splitReleaseVersion(name.slice(PACKAGE.omd.length + 1, -4), 'omd').host === hostVersion; } catch { return false; }
         });
         const official = omd && OMD_BRIDGE?.officialHosts?.includes(hostVersion);
         if (!official && omdNames.length > 1) throw fail('发行有多份兼容 OMD，无法确认配对版本');
         if (omd && !official && omdNames.length !== 1) throw fail('最新发行缺少当前宿主的配对兼容 OMD');
-        const compat = official ? await currentOfficialOmd() : omdNames.length ? await readPackage(release, 'omd', omdNames[0].slice(PACKAGE.omd.length + 1, -4)) : null;
-        pair = { omaa, omd: compat, tag: release.tag_name, url: release.html_url };
+        const [omaa, compat] = await readTogether([
+          readPackage(release, 'omaa', version),
+          official ? currentOfficialOmd() : omdNames.length ? readPackage(release, 'omd', omdNames[0].slice(PACKAGE.omd.length + 1, -4)) : null,
+        ]);
+        shutdown.signal.throwIfAborted();
+        pair = { omaa, omd: compat, tag: release.tag_name, url: release.html_url, previous: { omaa: installationOf(original), omd: installationOf(omd) } };
         checkedAt = now(); checkError = '';
-      } catch (error) { checkError = error.message; }
-      return snapshot();
+      } catch (error) { if (!closed) checkError = error.message; }
     })().finally(() => { checking = null; });
-    return checking;
+    await checking;
+    return snapshot();
   }
   async function status() {
-    const before = state, view = snapshot();
+    const before = state;
     try {
       const { omaa, omd } = await inventory();
       if (state === before && !job && state.installed.length && omaa?.version === currentVersion &&
@@ -184,13 +200,30 @@ export function createUpdates({ currentVersion = RUNNING_VERSION, hostVersion = 
       return { ...snapshot(), available: !reason && !checkError && checkedAt !== null, blockedReason: reason,
         omdInstalled: Boolean(omd), restartRequired: Boolean(state.installed.length || (omaa?.version && omaa.version !== currentVersion) || (omd?.version && currentOmdVersion && omd.version !== currentOmdVersion)),
       };
-    } catch (error) { return { ...view, available: false, blockedReason: error.message }; }
+    } catch (error) { return { ...snapshot(), available: false, blockedReason: error.message }; }
   }
   async function installOne(product, candidate, previous, manager) {
     if (closed || isRunning()) throw fail('更新已停止或有任务正在运行');
-    const requestId = randomUUID();
+    // Keep the final inventory check inside OMD's admission callback. A
+    // pending decision can outlive a user's change of the installed source.
+    const apply = async () => {
+      const latest = (await manager.listBundles()).find(row => row.name === PACKAGE[product]);
+      if (!latest?.installed || latest.readOnlyReason || !sameInstall(previous, latest))
+        throw fail('安装来源、版本或启用状态已改变，请重新检查更新');
+      if (closed || isRunning()) throw fail('更新已停止或有任务正在运行');
+      if (checkError || pair?.[product]?.url !== candidate.url || pair[product].sha256 !== candidate.sha256)
+        throw fail('发行状态已改变，请重新检查更新');
+      return manager.installBundle(candidate.url, options);
+    };
+    const requestId = randomUUID(), options = { enabled: previous.enabled, requestId };
     state = { ...state, phase: 'installing', requestId, installing: product };
-    const result = await manager.installBundle(candidate.url, { enabled: previous.enabled, requestId });
+    installation = { manager, requestId };
+    let result;
+    try {
+      result = await (typeof manager[transaction] === 'function'
+        ? manager[transaction](candidate.url, options, apply) : apply());
+    }
+    finally { installation = undefined; }
     if (result.application === 'cancelled') throw Object.assign(fail(result.error?.diagnostic || '更新已取消'), { cancelled: true });
     if (!['applied', 'restart-required'].includes(result.application) || result.bundle !== PACKAGE[product]) throw fail(result.pendingBuilds?.length ? '安装脚本需要授权，请在原生插件页面处理' : result.packageResult?.output?.slice(-1000) || result.error?.message || '原生插件安装未成功');
     const installed = (await manager.listBundles()).find(row => row.name === PACKAGE[product]);
@@ -211,6 +244,9 @@ export function createUpdates({ currentVersion = RUNNING_VERSION, hostVersion = 
       const current = target === 'omaa' ? currentVersion : currentOmdVersion;
       if (!wanted || !current || wanted.version !== version || compare(wanted.version, current, target) <= 0) throw fail('目标发行已改变，请重新检查更新');
       const { manager, omaa, omd } = await inventory();
+      if (target === 'omd' && !omd) throw fail('目标 OMD 已不在当前安装中，请重新检查更新');
+      if (!sameInstall(selected.previous.omaa, omaa) || !sameInstall(selected.previous.omd, omd))
+        throw fail('安装来源、版本或启用状态已改变，请重新检查更新');
       if (!omaa?.installed || omaa.readOnlyReason || omaa.version !== currentVersion || (omd && (omd.readOnlyReason || omd.version !== currentOmdVersion))) throw fail('安装状态已改变，请先重启或检查原生插件页面');
       if (compare(currentVersion, selected.omaa.version, 'omaa') > 0) throw fail('当前 OMAA 高于配对附件，请先确认对应兼容发行；不会降级或混装');
       if (omd && selected.omd && compare(selected.omd.version, omd.version, 'omd') < 0) throw fail('当前 OMD 高于配对附件，请先确认对应兼容发行；不会降级或混装');
@@ -235,11 +271,16 @@ export function createUpdates({ currentVersion = RUNNING_VERSION, hostVersion = 
       ] }] : [],
     };
   }
-  const omdUpdateSnapshot = () => ({ ...state, targetVersion: state.installed.find(row => row.product === 'omd')?.version ?? pair?.omd?.version ?? currentOmdVersion });
+  const omdUpdateSnapshot = () => ({ ...operation(), targetVersion: state.installed.find(row => row.product === 'omd')?.version ?? pair?.omd?.version ?? currentOmdVersion });
   return { check, status, snapshot, start,
     progress({ requestId, phase }) { if (job && requestId === state.requestId && ['decision', 'installing', 'applying'].includes(phase)) state = { ...state, phase }; },
     omdVersionSnapshot, async omdVersionCheck(force) { await check(force); return omdVersionSnapshot(); }, omdUpdateSnapshot,
-    async omdUpdateStatus() { const view = await status(); return { ...omdUpdateSnapshot(), available: view.available && view.omdUpdateAvailable, blockedReason: view.blockedReason || view.error, installed: view.installed }; },
-    close() { closed = true; shutdown.abort(); if (state.requestId) void getManager?.()?.cancelInstall(state.requestId).catch(() => {}); },
+    async omdUpdateStatus() { const view = await status(); return { ...omdUpdateSnapshot(), available: Boolean(view.available && view.omdInstalled && view.omdUpdateAvailable), blockedReason: view.blockedReason || view.error, installed: view.installed }; },
+    close() {
+      if (closed) return;
+      closed = true; shutdown.abort();
+      const active = installation;
+      if (active) void Promise.resolve().then(() => active.manager.cancelInstall?.(active.requestId)).catch(() => {});
+    },
   };
 }

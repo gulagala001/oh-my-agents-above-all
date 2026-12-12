@@ -11,29 +11,29 @@
     {
       "source": "src/client/skins/mapping.mjs",
       "path": "mapping.mjs",
-      "sourceSha256": "fe6a15feec25b42d624184cfb4c7d5f5bbc91ec148d7934a26b15ba2590047ac",
-      "sha256": "fe6a15feec25b42d624184cfb4c7d5f5bbc91ec148d7934a26b15ba2590047ac"
+      "sourceSha256": "5b9b07bac7d6de759bf40702a7c2835f5b3fd2d16496422ef02e46b1bc993880",
+      "sha256": "5b9b07bac7d6de759bf40702a7c2835f5b3fd2d16496422ef02e46b1bc993880"
     },
     {
       "source": "src/client/skins/adapter.css",
       "path": "adapter.css",
       "sourceSha256": "adcdce3117f043e99035a82a7471e56db8af3d5e02429232fd454bdd375ae5d2",
-      "sha256": "13796f7e83bcf9c95f5740f2cbbcc1c5dff01b4b5ad561c828f7110d137f246e",
-      "bytes": 7422,
+      "sha256": "f7c0f71d352d791a43215a2b2d87abdc51ad646c2a7365717bfb5a197a4edcd4",
+      "bytes": 7615,
       "adaptationSource": {
         "repository": "https://github.com/gulagala001/oh-my-agents-above-all",
         "commit": "aec1fafd2c60989ca2c0396d79bb9e5b84357dba",
         "path": "src/client/themes/shared/adapter.css"
       },
-      "adaptation": "Original OMD snapshot source hash retained. The existing OMAA adapter adds macOS header drag and user-selection rules and bounds native preset tooltips."
+      "adaptation": "Original OMD snapshot source hash retained. The existing OMAA adapter adds macOS header drag and user-selection rules and bounds native preset tooltips. Interaction transitions exclude hit geometry during palette and layout changes."
     },
     {
       "source": "src/client/skins/codex-desktop/layout.css",
       "path": "codex-layout.css",
       "sourceSha256": "7f1c2472f4524c5058cb4439ea93fbeb118811761f4657a485ce499a3a15df5f",
-      "sha256": "581001b431286d16947bfe36af22ee200d1f20f713412e7463bc6c4441180247",
-      "bytes": 22288,
-      "adaptation": "Original snapshot source hash retained. The rc.3 header adapter explicitly owns its flex layout, sizes the view row to its content, aligns the nested pinned views and removes only an empty leading slot and reserves native macOS window-control clearance without relying on another theme owner. Existing OMAA styles outside the header are preserved. The local sidebar uses the native scroll region and new-session row.",
+      "sha256": "36ecc479035446c46fa152c451d48340b2d931f0b7904c85d15161b5df546162",
+      "bytes": 23443,
+      "adaptation": "Original snapshot source hash retained. The rc.3 header adapter explicitly owns its flex layout, sizes the view row to its content, aligns the nested pinned views and removes only an empty leading slot and reserves native macOS window-control clearance without relying on another theme owner. Existing OMAA styles outside the header are preserved. The local sidebar uses the native scroll region and new-session row. Compact tabs reset host hit margins and the active underline when OMD layout-base is absent. The compact project navigator and code-first reading column share OMD typography and header behavior.",
       "adaptationSource": {
         "repository": "https://github.com/gulagala001/oh-my-agents-above-all",
         "commit": "92afeeb953bab923afbb987069ce18028a4665d4",
@@ -57,14 +57,26 @@
       "source": "vendor/opencu/src/client/slot-decoration.mjs",
       "path": "slot-decoration.mjs",
       "sourceSha256": "0265dd1a39f9ac71aaecbf7262c66bfa511f3dd8278469199727596d50504f2a",
-      "sha256": "21ed8a36e760647bf4394b7d3427bd9f2513f70bfe204162ca817cc3c9967f38",
-      "bytes": 3930,
+      "sha256": "577fae6f75baddbeb9d92d9821332ef3c2ee68bbd2e2f6cd3c628a9a0090f2ef",
+      "bytes": 3972,
       "adaptationSource": {
         "repository": "https://github.com/gulagala001/oh-my-agents-above-all",
         "commit": "83ef6b3b856654a5b6e2e75bddedf705de6f1c87",
         "path": "src/client/themes/shared/slot-decoration.mjs"
       },
-      "adaptation": "The original OpenCU snapshot source hash is retained. The compatibility fix replaces shadow registration with in-place component decoration, preserving the declaring slot entry and metadata, publishing changes through a synchronous non-winning registration/disposal, and restoring inactive wrapper layers on disposal. The recorded hash also includes the existing guard against non-winning slot refresh probes becoming visible entries."
+      "adaptation": "The original OpenCU snapshot source hash is retained. The compatibility fix replaces shadow registration with in-place component decoration, preserving the declaring slot entry and metadata, publishing changes through a synchronous non-winning registration/disposal, and restoring inactive wrapper layers on disposal. The recorded hash also includes the existing guard against non-winning slot refresh probes becoming visible entries. On disposal the live Cordis root is resolved by its shared symbol with the legacy root property as fallback."
+    },
+    {
+      "source": "plugins/glyph-theme/src/shared/host-styles.mjs",
+      "path": "host-styles.mjs",
+      "sourceSha256": "7a10846d1849e02d92334cdf0f0d71faff8eb7a1f43576d36208605ca7cde4e1",
+      "sha256": "7a10846d1849e02d92334cdf0f0d71faff8eb7a1f43576d36208605ca7cde4e1"
+    },
+    {
+      "source": "src/client/skins/conversation.css",
+      "path": "conversation.css",
+      "sourceSha256": "21295cc5f68c73b0b04aef2696b094bd5ce358141b510cdf0087a6c21027aa9f",
+      "sha256": "21295cc5f68c73b0b04aef2696b094bd5ce358141b510cdf0087a6c21027aa9f"
     }
   ],
   "redistributionLicense": "Apache-2.0",

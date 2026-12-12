@@ -4,13 +4,14 @@ import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { mkdtemp, mkdir, writeFile, readFile, rm, realpath, stat, lstat, symlink, cp } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, realpath, stat, lstat, symlink, cp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { npmCommand } from '../../scripts/npm-runner.mjs';
+import { unpackReport } from '../../scripts/public-files.mjs';
 
 const runFile = promisify(execFile);
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -41,6 +42,12 @@ async function regularPath(path, label) {
   if (!(await stat(absolute)).isFile()) throw new Error(label + ' must be a regular file: ' + absolute);
   return realpath(absolute);
 }
+// In the isolated profile the native computer service and its browser
+// enhancement are off. Only classic bundles register their own pair.
+export function nativeComputerUse(artifact) {
+  return artifact.files.some(file => file.path === 'src/client/computer-use.mjs');
+}
+
 export async function packageEvidence(path) {
   const absolute = await regularPath(path, 'Package tarball');
   const { stdout } = await runFile('tar', ['-xOf', absolute, 'package/package.json'], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
@@ -71,6 +78,21 @@ export async function stopFixtureChild(child, timeoutMs = 5000) {
   } finally { clearTimeout(timer); }
 }
 
+// Cache versions and pnpm releases do not share a numbering scheme.
+// Copy only registry metadata. The fixture has its own settings and store.
+export async function seedOfflineMetadata(cacheDir, home) {
+  const root = join(await realpath(cacheDir), 'pnpm');
+  const versions = await readdir(root, { withFileTypes: true });
+  for (const version of versions) {
+    if (!version.isDirectory() || !/^v\d+$/.test(version.name)) continue;
+    for (const name of ['metadata', 'metadata-full']) {
+      const source = join(root, version.name, name);
+      if ((await lstat(source).catch(error => { if (error.code !== 'ENOENT') throw error; }))?.isDirectory())
+        await cp(source, join(home, 'cache/pnpm', version.name, name), { recursive: true, force: false, errorOnExist: true });
+    }
+  }
+}
+
 export async function installedHost(t, { enabledPresets = ['codex', 'grok', 'cursor', 'pi', 'zcode'], liveSettings, piResources = true, cliPath = process.env.OMAA_TEST_HOST_CLI ?? defaultCli, packagePath = process.env.OMAA_TEST_HOST_PACKAGE, omdPackagePath, expectedHostVersion = process.env.OMAA_TEST_HOST_VERSION, safeEnvironment = process.env.OMAA_TEST_SAFE === '1', isolatedHome = true, storeDir = process.env.OMAA_TEST_PUBLIC_STORE, installTimeoutMs = 600000, sourceLinked = process.env.OMAA_TEST_SOURCE_LINKED === '1', sessionSandboxMode = process.env.OMAA_TEST_SESSION_SANDBOX_MODE, offlineInstall = false, offlineCacheDir = process.env.OMAA_TEST_OFFLINE_CACHE } = {}) {
   if (safeEnvironment && liveSettings) throw new Error('Safe host matrix only permits the localhost fixture provider');
   if (sourceLinked && (!safeEnvironment || omdPackagePath || liveSettings)) throw new Error('Cache-linked acceptance requires safe isolation without OMD or live providers');
@@ -91,12 +113,10 @@ export async function installedHost(t, { enabledPresets = ['codex', 'grok', 'cur
   for (const directory of ['user-home', 'tmp', 'config', 'cache', 'cache/npm', 'cache/corepack', 'data', 'state', 'bin', 'npm-global', 'pi-agent', 'chrome-profile']) await mkdir(join(home, directory), { recursive: true });
   await writeFile(join(home, 'user-home', '.npmrc'), '');
   await writeFile(join(home, 'fixture-empty.npmrc'), '');
-  if (offlineCacheDir) for (const name of ['metadata', 'metadata-full']) {
-    const source = join(await realpath(offlineCacheDir), 'pnpm/v11', name);
-    if ((await stat(source).catch(error => { if (error.code !== 'ENOENT') throw error; }))?.isDirectory())
-      await cp(source, join(home, 'cache/pnpm/v11', name), { recursive: true, force: false, errorOnExist: true });
-  }
+  if (offlineCacheDir) await seedOfflineMetadata(offlineCacheDir, home);
   const env = fixtureEnvironment(home, safeEnvironment);
+  // CLI installs and the host's in-process bundle manager must use one store.
+  if (storeDir) env.PNPM_CONFIG_STORE_DIR = resolve(storeDir);
   env.GIT_CEILING_DIRECTORIES = root; // The synthetic workspace may itself be inside a checkout.
   if (offlineInstall) Object.assign(env, { npm_config_offline: 'true', COREPACK_ENABLE_NETWORK: '0' });
   // Legacy false options no longer opt into the personal HOME/Pi directory.
@@ -133,14 +153,15 @@ export async function installedHost(t, { enabledPresets = ['codex', 'grok', 'cur
     } catch (error) { errors.push(error.message); if (!res.destroyed) { res.writeHead(500); res.end(error.message); } }
   });
   await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
-  let releaseHeld;
+  let releaseHeld, retired = false;
   const cleanup = { stopReceipts: [], rootRemoved: false };
-  const stop = async () => {
+  const stop = async timeoutMs => {
     releaseHeld?.(); releaseHeld = undefined;
-    try { const receipt = await stopFixtureChild(child); cleanup.stopReceipts.push(receipt); }
+    try { const receipt = await stopFixtureChild(child, timeoutMs); cleanup.stopReceipts.push(receipt); }
     catch (error) { cleanup.stopReceipts.push({ forced: true, error: error.message }); throw error; }
   };
   t.after(async () => {
+    retired = true;
     try { await stop(); } finally {
       provider.closeAllConnections(); await new Promise(resolve => provider.close(resolve));
       if (t.passed === false) t.diagnostic(redact(log.slice(-12000)));
@@ -161,8 +182,11 @@ export async function installedHost(t, { enabledPresets = ['codex', 'grok', 'cur
   }));
   await writeFile(join(home, '.credentials.yaml'), JSON.stringify({ version: 1, refs: liveSettings ? { OMAA_LIVE_CONFIGURED_KEY: liveSettings.apiKey } : { OMAA_INSTALL_FIXTURE:'local-dummy-key' } }), { mode: 0o600 });
   const command = async args => {
-    if (offlineInstall && args[0] === 'plugin' && args.includes('add')) args = [...args, '--offline', '--ignore-scripts'];
-    else if (safeEnvironment && args[0] === 'plugin' && args.includes('add')) args = [...args, '--ignore-scripts'];
+    // The fixture installs the already-built archive. Match the offline path
+    // and avoid interactive approval of transitive build scripts on pnpm 11.
+    if (args[0] === 'plugin' && args.includes('add')) {
+      args = [...args, ...(offlineInstall ? ['--offline'] : []), '--ignore-scripts'];
+    }
     if (storeDir && args[0] === 'plugin' && (args.includes('add') || args.includes('remove'))) args = [...args, '--store-dir', resolve(storeDir)];
     try { return await runFile(process.execPath, [cli, ...args], { cwd: workspace, env, encoding: 'utf8', timeout: installTimeoutMs, maxBuffer: 16 * 1024 * 1024 }); }
     catch (error) { throw new Error(redact([error.stdout, error.stderr].filter(Boolean).join('\n') || error.message)); }
@@ -217,7 +241,7 @@ export async function installedHost(t, { enabledPresets = ['codex', 'grok', 'cur
     if (artifact) { const installed = await installArtifact(artifact); await configureSessionPolicy(); return installed; }
     const npm = npmCommand(['pack', '--json', '--ignore-scripts', '--pack-destination', root], { env });
     const result = await runFile(npm.program, npm.args, { cwd: repo, env, encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024 });
-    const [packed] = JSON.parse(result.stdout);
+    const packed = unpackReport(result.stdout);
     await command(['plugin', '--profile', 'omaa-fixture', 'add', 'file:' + join(root, packed.filename)]);
     return packed;
   };
@@ -260,6 +284,10 @@ export async function installedHost(t, { enabledPresets = ['codex', 'grok', 'cur
   };
   let initializedPresets = false;
   const boot = async () => {
+    // An install can finish after a cancelled test. Its profile and provider
+    // may already have been removed by the cleanup hook.
+    if (retired) throw Error('Cannot start a retired fixture');
+    t.signal?.throwIfAborted();
     log = '';
     child = spawn(process.execPath, [cli, '--profile', 'omaa-fixture', '--no-open', '--port', '0'], { cwd: workspace, env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', data => { log = (log + data).slice(-30000); });

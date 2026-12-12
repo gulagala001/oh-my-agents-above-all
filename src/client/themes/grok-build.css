@@ -1,0 +1,42 @@
+/* A terminal transcript. The live queue and result rows retain their native
+   DOM and keyboard order, with a single blue rule on the current request. */
+html[data-omaa-theme="grok-build"] {
+  --omd-h1: 1.27em;
+  --omd-h2: 1.16em;
+  --omd-h3: 1.04em;
+  --omd-heading-tracking: 0;
+  --omd-prose-leading: 1.56;
+  & body {
+    --dsw-alias-state-business-primary: var(--omd-accent);
+    --dsw-font-markdown-base-font-family: var(--omd-font-mono);
+  }
+  & :is(.wSkVaW_root, .wSkVaW_body) {
+    --dsh-chat-content-width: min(var(--dsh-chat-user-width, 92ch), max(160px, calc(var(--dsh-conversation-column-width, 840px) - 48px)));
+    --dsh-composer-card-max-width: var(--dsh-chat-content-width);
+  }
+  & .wSkVaW_header { border-bottom-color: var(--omd-border); }
+  & .EvIC1a_column { padding-block: 16px; }
+  & .Sixlwa_userRow { align-items: stretch; }
+  & .Sixlwa_userStack { max-width: 100%; align-items: stretch; }
+  & .Sixlwa_bubble {
+    border-radius: 0; border-inline-start: 2px solid var(--omd-accent);
+    background: var(--omd-surface); color: var(--omd-user-text);
+    font-family: var(--omd-font-mono); padding: 9px 14px;
+  }
+  & .hWmORq_body {
+    & [class*="_markdown_"] h3 { color: var(--omd-accent); }
+    & :is(th,td) { padding-block: 6px; border-color: var(--omd-border); }
+    & :is(pre, .md-code-block) { border-radius: 3px; }
+  }
+  & [data-composer-card] {
+    border: 1px solid var(--omd-border); border-radius: 4px; box-shadow: none;
+    padding-top: 10px; background: var(--omd-surface); gap: 6px;
+    &:focus-within { border-color: var(--omd-accent); }
+  }
+  & :is([data-composer-input],[data-composer-placeholder]) { font-family: var(--omd-font-mono); }
+  & [data-composer-input] { min-height: 34px; }
+  & .uV2eYG_primary { border-radius: 3px; }
+  & .omaa-session-state { color: var(--omd-accent); border-radius: 2px; }
+  & .omaa-preset-heading h2 { font-family: var(--omd-font-mono); }
+  & .omaa-preset-chip[data-state="running"] { box-shadow: inset 0 -2px var(--omd-accent); }
+}

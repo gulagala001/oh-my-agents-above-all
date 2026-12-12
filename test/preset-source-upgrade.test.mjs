@@ -1,3 +1,4 @@
+import { presetInput } from '../scripts/preset-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -7,7 +8,7 @@ import { buildPrompt as pi } from '../src/presets/pi/prompt.mjs';
 import { buildPiPromptHelpers } from '../scripts/build-pi-prompt-helpers.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
-const read = file => readFile(new URL('../' + file, import.meta.url));
+const read = file => readFile(presetInput(file));
 const manifests = [
   ['codex', 'src/presets/codex/sources/source.json', 'rust-v0.162.0', 'c1382380de69521303b416720a52f42d51af6248'],
   ['pi', 'src/presets/pi/source.json', 'v1.1.0', 'abe508e1b89912adde45528136c3221eb69acdd7'],

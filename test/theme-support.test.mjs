@@ -10,6 +10,7 @@ import { hostTokens } from '../src/client/themes/shared/mapping.mjs';
 test('shared OMD theme support is a pinned snapshot including real Codex geometry', async () => {
   for (const row of provenance.snapshots) {
     const content = await readFile(new URL('../src/client/themes/shared/' + row.path, import.meta.url));
+    if (row.bytes !== undefined) assert.equal(content.length, row.bytes, row.path);
     assert.equal(createHash('sha256').update(content).digest('hex'), row.sha256, row.path);
   }
   assert.ok(provenance.snapshots.some(row => row.path === 'codex-integration.jsx'));

@@ -1,3 +1,5 @@
+import { continuable } from '../../host/subagents.mjs';
+import { toolSchemas } from '../../host/tool-view.mjs';
 import { buildWorkflowActorPrompt } from './prompt.mjs';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -29,7 +31,7 @@ export function installLiteralActorPersona(ctx) {
     // Both the legacy native descriptor and the new plugin record retain the
     // literal persona across cold activation and exact completed-prefix reuse.
     return { ...assembly, sections: assembly.sections.map(section => section.name === 'deployment:persona-prefix'
-      ? { ...section, text: buildWorkflowActorPrompt({ persona, tools: new Set(context.agent.ctx.get('tools').schemas(context.agent).map(tool => tool.name)),
+      ? { ...section, text: buildWorkflowActorPrompt({ persona, tools: new Set(toolSchemas(context.agent.ctx, context.agent, context.toolStep ?? context.toolSet).map(tool => tool.name)),
           cwd: context.agent.session.header.cwd, platform: process.platform, mode: ctx.omaa.modeFor(context.agent.session, context.agent),
           outputStyle: ctx.omaa.preferences(context.agent.session).outputStyle }), interpolate: false } : section) };
   }, { global: true });
@@ -44,7 +46,7 @@ export function createActors({ ctx, parent, sites, askSpecs, signal, progress, r
   const replayNodes = new Map();
   const continuity = imported || replay ? createActorContinuity(ctx, parent) : undefined;
   const actorSites = new Set(sites.actors.map(site => site.id));
-  if (!ctx.subagents.getProvider('spawn')?.prepareContinuable) throw Error('Native continuable spawn provider is unavailable.');
+  if (!continuable(ctx.subagents.getProvider('spawn'))) throw Error('Native continuable spawn provider is unavailable.');
   const check = () => signal.throwIfAborted();
   function publishProgress(p) {
     if (p.progressFailure || !p.node?.progress || p.messageId === undefined) return;

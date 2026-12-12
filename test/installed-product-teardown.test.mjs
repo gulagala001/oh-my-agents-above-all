@@ -42,9 +42,11 @@ for (const product of ['grok', 'zcode']) for (const action of ['disable', 'unins
       assert(['applied', 'restart-required'].includes(mutation.application), JSON.stringify(mutation));
       if (mutation.application === 'applied') await until(() => !alive(pid), 5000);
     } else {
-      if (mutation.application === 'applied') {
+      if (['applied', 'restart-required'].includes(mutation.application)) {
         assert.equal(mutation.changed, true);
-        await until(() => !alive(pid), 5000);
+        assert.equal(mutation.packageResult?.exitCode, 0, 'the package manager removed the installed bundle');
+        if (mutation.application === 'applied') await until(() => !alive(pid), 5000);
+        else assert.ok(mutation.restartReason, 'the host must explain deferred activation');
       } else {
         assert.equal(mutation.application, 'failed', JSON.stringify(mutation));
         assert.equal(mutation.error?.code, 'stop-profile', 'honor the native stop-before-removal boundary');
@@ -54,7 +56,10 @@ for (const product of ['grok', 'zcode']) for (const action of ['disable', 'unins
     await f.stop(); release();
     await until(() => !alive(pid), 5000);
     await assert.rejects(access(join(f.workspace, 'late-effect.txt')), { code: 'ENOENT' });
-    if (action === 'uninstall' && mutation.application !== 'applied') await f.uninstall();
+    if (action === 'uninstall') {
+      if (mutation.application === 'failed') await f.uninstall();
+      await assert.rejects(access(join(f.home, 'profiles/omaa-fixture/node_modules/oh-my-agents-above-all')), { code: 'ENOENT' });
+    }
     await f.boot();
     const standard = await f.create('standard'); f.replyWith(() => textReply('Native base remains available.'));
     await f.prompt(standard.sessionId, 'LIFECYCLE_NATIVE_BASE_RESTORED');

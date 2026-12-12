@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { symbols } from '@deepseek-ai/cordis';
 import { scopeOf } from '@deepseek-ai/dsh-scope';
-import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session';
+import { appendPluginRecord, pluginRecordOf } from '../../session-api.mjs';
 import { ownsReservedChild, actorPersona, actorToolFilter } from '../../host/subagents.mjs';
 
 const RECORD = 'plugin:omaa/zcode/profile-mcp-admission';

@@ -2,6 +2,8 @@
 
 <h1 align="center">Oh My Agents Above All</h1>
 
+> **本地开发版支持 DSH 0.3.0 Alpha 1。** 按需启用各预设。新版使用 DSH 工具注册表和会话记录。Pi 通过原生事件接收消息，不能改写已冻结的模型请求。下方发布链接和版本要求对应此前的公开版本。
+
 <p align="center"><strong>在 DSH 里用上 Codex、Grok Build、Cursor、Pi 和 ZCode 的工作方式，模型还是你自己的。</strong><br>DeepSeek Harness 插件</p>
 
 <p align="center"><strong>简体中文</strong> · <a href="README_EN.md">English</a></p>

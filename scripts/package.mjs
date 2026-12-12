@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { runNpmSync } from './npm-runner.mjs';
 import { hostManifest, releaseFiles } from './host-manifest.mjs';
-import { isPrivateFile } from './public-files.mjs';
+import { isPrivateFile, unpackReport } from './public-files.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
@@ -64,10 +64,10 @@ try {
 
   const manifest = hostManifest(source, hostVersion, loaderVersion);
   await writeFile(join(staging, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  const packed = JSON.parse(runNpmSync(['pack', '--ignore-scripts', '--json', '--pack-destination', dist], {
+  const packed = unpackReport(runNpmSync(['pack', '--ignore-scripts', '--json', '--pack-destination', dist], {
     cwd: staging, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
   }));
-  const filename = packed[0].filename;
+  const { filename } = packed;
   const tarball = join(dist, filename);
   execFileSync(process.execPath, [join(root, 'scripts/public-files.mjs'), '--archive', tarball], { stdio: ['ignore', 2, 2] });
   const sha256 = createHash('sha256').update(await readFile(tarball)).digest('hex');

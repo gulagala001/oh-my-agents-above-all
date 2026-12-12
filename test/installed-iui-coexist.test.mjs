@@ -42,7 +42,7 @@ test('fixed original IUI Forms remain editable, durable and native-submittable a
       if (f?.origin) for (const session of sessions) {
         await writeFile(join(out, 'session-' + session.id + '.json'), JSON.stringify(await f.snapshot(session.sessionId), null, 2) + '\n');
       }
-      await writeFile(join(out, 'capture.json'), JSON.stringify({ verified, phase, errors, warnings, knownNativeBlankWarnings: warnings.filter(isKnownNativeBlankWarning), unexpectedWarnings: warnings.filter(row => !isKnownNativeBlankWarning(row)), automaticMissingPresetBlankRecovery: false, stockBlankEvidence, nativeErrors: f?.errors, checks, userLayerChecks, nativeSubmissions, readiness }, null, 2) + '\n');
+      await writeFile(join(out, 'capture.json'), JSON.stringify({ verified, phase, errors, warnings, knownNativeBlankWarnings: warnings.filter(isKnownNativeBlankWarning), unexpectedWarnings: warnings.filter(row => !isKnownNativeBlankWarning(row)), automaticMissingPresetBlankRecovery: warnings.some(isKnownNativeBlankWarning) ? false : null, stockBlankEvidence, nativeErrors: f?.errors, checks, userLayerChecks, nativeSubmissions, readiness }, null, 2) + '\n');
     } finally { await context?.close(); }
   });
   f = await installedHost(t, { safeEnvironment: true, piResources: true, isolatedHome: true, omdPackagePath: process.env.OMAA_TEST_OMD_PACKAGE });
@@ -123,7 +123,7 @@ test('fixed original IUI Forms remain editable, durable and native-submittable a
   assert.equal(hostMetadata.name, '@deepseek-ai/dsh'); assert.equal(hostMetadata.version, f.evidence.version); assert.equal(hostMetadata.exports?.['.'], undefined);
   iuiSdk.sdk['@deepseek-ai/dsh'].rootModuleExported = false; iuiSdk.sdk['@deepseek-ai/dsh'].metadataInspectionOnly = true;
   assert.equal(Object.keys(await f.exemptions()).length, 0, 'No native peer compatibility exemptions');
-  await writeFile(join(out, 'identity.json'), JSON.stringify({ fixture: f.evidence, iui, sdk, source: { test: new URL(import.meta.url).pathname, sha256: hash(await readFile(new URL(import.meta.url))), formSource: source, iuiSourceCommit: '410b6b298859eafc6a770598a7a07d4356c9ca3e', originalPeerProbe: { path: iuiProbe, sha256: hash(iuiProbeSource), sharedSourceSha256: hash(probeSource), metadataSpecifier: '@deepseek-ai/dsh/package.json' } }, browser: { executable: chromium.executablePath(), sha256: hash(await readFile(chromium.executablePath())), headless: true, mockKeychain: true }, corepackHome: process.env.COREPACK_HOME ?? null, pnpmHome: process.env.PNPM_HOME ?? null }, null, 2) + '\n');
+  await writeFile(join(out, 'identity.json'), JSON.stringify({ fixture: f.evidence, iui, sdk, source: { test: new URL(import.meta.url).pathname, sha256: hash(await readFile(new URL(import.meta.url))), formSource: source, iuiArchiveSha256: iui.sha256, originalPeerProbe: { path: iuiProbe, sha256: hash(iuiProbeSource), sharedSourceSha256: hash(probeSource), metadataSpecifier: '@deepseek-ai/dsh/package.json' } }, browser: { executable: chromium.executablePath(), sha256: hash(await readFile(chromium.executablePath())), headless: true, mockKeychain: true }, corepackHome: process.env.COREPACK_HOME ?? null, pnpmHome: process.env.PNPM_HOME ?? null }, null, 2) + '\n');
   f.replyWith(request => {
     if (!request.tools?.length) return textReply('IUI coexist fixture');
     const user = request.messages.filter(message => message.role === 'user').map(textOf).findLast(text => /^IUI_GENERATE_/.test(text) || text.includes('IUI_SUBMIT_COMBINED') || text.includes('IUI_NATIVE_RESTORED')) ?? '';
@@ -178,9 +178,13 @@ test('fixed original IUI Forms remain editable, durable and native-submittable a
     } else checks.push({ phase, action: 'hydrated-native-page-without-preview-notice', stage });
   };
   const select = async session => {
-    const title = page.getByText(session.title, { exact: true }).first();
-    if (!await title.isVisible()) { await page.getByText('workspace', { exact: true }).first().click(); checks.push({ phase, action: 'native-workspace-expand', target: session.title }); }
-    await title.click(); await page.locator('.wSkVaW_header').waitFor();
+    const row = page.locator('[role="treeitem"][data-row-key="session:' + session.sessionId + '"]');
+    const workspaceRow = page.getByRole('treeitem').filter({ has: page.getByText('workspace', { exact: true }) }).first();
+    if (!await row.isVisible() && await workspaceRow.getAttribute('aria-expanded') === 'false') {
+      await workspaceRow.click(); checks.push({ phase, action: 'native-workspace-expand', target: session.title });
+    }
+    await row.getByText(session.title, { exact: true }).click();
+    await until(async () => await row.getAttribute('aria-selected') === 'true');
   };
   const surface = () => page.locator('.iui-surface').first();
   const state = async session => {
@@ -266,6 +270,6 @@ test('fixed original IUI Forms remain editable, durable and native-submittable a
   const bundles = await f.call('pluginManager/listBundles', {}); for (const name of ['oh-my-dsh', 'oh-my-agents-above-all', 'dsh-intelligent-ui']) assert(!bundles.some(row => row.name === name && row.installed));
   const knownNativeBlankWarnings = warnings.filter(isKnownNativeBlankWarning), unexpectedWarnings = warnings.filter(row => !isKnownNativeBlankWarning(row));
   assert.deepEqual(errors, []); assert.deepEqual(f.errors, []); assert.deepEqual(unexpectedWarnings, [], 'Only the exact stock-confirmed missing-preset blank warning is classified; all other warnings fail');
-  await writeFile(join(out, 'verification.json'), JSON.stringify({ passed: true, acceptanceScope: 'Five-preset Form business/lifecycle and exact native user-layer preservation; automatic missing-preset blank recovery is a known stock-host limitation, not passed.', fixture: f.evidence, iuiArtifact: iui, source, sessions, checks, userLayerChecks, nativeSubmissions, uiErrors: errors, browserWarnings: warnings, knownNativeBlankWarnings, unexpectedWarnings, nativeErrors: f.errors, preservedStateFiles: records, preservedStateBytes, nativeReadRestored: true, nativeBaseUsableAfterExplicitNavigation: true, automaticMissingPresetBlankRecovery: false, stockBlankEvidence, limits: ['macOS headless CFT, scripted localhost model, real frozen native package installation and original IUI renderer.', 'Five OMAA presets with OMD enhancement enabled; separate original IUI standard control after OMD/OMAA removal.', 'Missing stored-preset blank restoration fails in stock DSH even when registry default remains standard; no blank/session/draft migration or deletion is performed.', 'Safe fixture isolated HOME; no real accounts/desktop, no rebuild of IUI and no custom renderer injection.'] }, null, 2) + '\n');
+  await writeFile(join(out, 'verification.json'), JSON.stringify({ passed: true, acceptanceScope: 'Five-preset Form business/lifecycle and exact native user-layer preservation; automatic restoration of a missing preset is outside this scenario.', fixture: f.evidence, iuiArtifact: iui, source, sessions, checks, userLayerChecks, nativeSubmissions, uiErrors: errors, browserWarnings: warnings, knownNativeBlankWarnings, unexpectedWarnings, nativeErrors: f.errors, preservedStateFiles: records, preservedStateBytes, nativeReadRestored: true, nativeBaseUsableAfterExplicitNavigation: true, automaticMissingPresetBlankRecovery: knownNativeBlankWarnings.length ? false : null, stockBlankEvidence, limits: ['macOS headless CFT, scripted localhost model, real frozen native package installation and original IUI renderer.', 'Five OMAA presets with OMD enhancement enabled; separate original IUI standard control after OMD/OMAA removal.', 'A direct stock request for a removed preset fails. Host UI fallback is version dependent. No blank session or draft is migrated or deleted.', 'Safe fixture isolated HOME; no real accounts/desktop, no rebuild of IUI and no custom renderer injection.'] }, null, 2) + '\n');
   verified = true; void installedIui;
 });

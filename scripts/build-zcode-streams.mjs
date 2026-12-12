@@ -1,3 +1,4 @@
+import { inputRoot } from './preset-inputs.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -5,7 +6,7 @@ import ts from 'typescript';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 export async function buildZCodeStreams() {
-  const snapshots = root + 'src/presets/zcode/sources/upstream-3.15.1/';
+  const snapshots = inputRoot + 'src/presets/zcode/sources/upstream-3.15.1/';
   const manifest = JSON.parse(await readFile(snapshots + 'stream-source.json', 'utf8'));
   if (manifest.commit !== 'aac4755666d09fdcd70272fcf063c077a639015f') throw Error('Unexpected stream source commit');
   const row = manifest.files[0], bytes = await readFile(snapshots + row.path);

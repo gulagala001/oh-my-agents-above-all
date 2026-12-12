@@ -1,3 +1,5 @@
+import { cachePrefix, inputRoot, preparePresetInputs } from './preset-inputs.mjs';
+import { zcodeClientInputs } from './zcode-client-inputs.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build, transform } from 'esbuild';
@@ -21,6 +23,7 @@ import { buildZCodeProjectMemory } from './build-zcode-memory.mjs';
 import { buildZCodeAgentProfiles } from './build-zcode-agent-profiles.mjs';
 import { buildZCodeCalendarRule } from './build-zcode-calendar.mjs';
 
+await preparePresetInputs();
 verifyGrokScheduleImplementation();
 await buildPiPromptHelpers({ write: true });
 await buildPiLoop();
@@ -36,7 +39,7 @@ await buildCursorDiff();
 // Keep ZCode's actual ranking, chunk selection and formatting implementation.
 // Only the native message/part boundary and unused reference-reminder export
 // differ; source stays immutable and the derived runtime is regenerated here.
-const sessionSource = await readFile(root + 'src/presets/zcode/sources/upstream-3.15.1/apps/zcode-cli/packages/core/src/session-context/read-session-context.ts', 'utf8');
+const sessionSource = await readFile(inputRoot + 'src/presets/zcode/sources/upstream-3.15.1/apps/zcode-cli/packages/core/src/session-context/read-session-context.ts', 'utf8');
 const sessionAdapter = '../src/presets/zcode/session-material-adapter.mjs';
 const adaptedSessionSource = sessionSource
   .replace('"../agent/session-history-hydrator.js"', JSON.stringify(sessionAdapter))
@@ -47,7 +50,7 @@ const generatedSession = await transform(adaptedSessionSource, { loader: 'ts', f
 await writeFile(root + 'lib/zcode-session-material.mjs', '// Derived from fixed Apache-2.0 ZCode source; see THIRD_PARTY_NOTICES.md.\n' + generatedSession.code);
 // The saved workflow format/argument contract stays derived from its fixed
 // upstream source. Only Zod 3's record overload is adapted to host Zod 4.
-const savedRoot = root + 'src/presets/zcode/sources/upstream/apps/zcode-cli/packages/';
+const savedRoot = inputRoot + 'src/presets/zcode/sources/upstream/apps/zcode-cli/packages/';
 for (const [input, output, adapt] of [
   ['contracts/src/tools/saved-workflow.ts', 'zcode-saved-contract.mjs', text => text.replace('z.record(SavedWorkflowArgDeclarationSchema)', 'z.record(z.string(), SavedWorkflowArgDeclarationSchema)')],
   ['core/src/tool/handlers/saved-workflows/args.ts', 'zcode-saved-args.mjs', text => text],
@@ -68,26 +71,18 @@ await buildZCodeImportCache();
 await buildZCodeRunProjection();
 await buildZCodeGraphUiAssets({ mode: 'check' });
 await buildZCodeArtifactChartView();
-const graphAliases = JSON.parse(await readFile(root + 'scripts/zcode-graph-ui-aliases.json', 'utf8'));
 for (const [key, entry] of Object.entries(manifest.exports)) {
   if (key !== './client' && key !== './package.json') await import(new URL('../' + entry, import.meta.url));
 }
 await build({ entryPoints: [root + 'src/client/index.jsx'], outfile: root + 'lib/client.js', bundle: true,
-  platform: 'browser', format: 'cjs', target: 'es2022', jsx: 'automatic', external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives'],
-  alias: Object.fromEntries([
-    ['@/ErrorBoundary.js', 'src/client/zcode-artifact-primitives.jsx'],
-    ['@/components/lib/utils.js', 'src/presets/zcode/sources/upstream/packages/ui/src/components/lib/utils.ts'],
-    ['@/components/ui/chart.js', 'src/presets/zcode/sources/upstream/packages/ui/src/components/ui/chart.tsx'],
-    ...['apply', 'spec', 'palette', 'parts'].map(name => ['@/app-shell/workflow-artifacts/presets/' + name + '.js', 'src/presets/zcode/sources/upstream/packages/ui/src/app-shell/workflow-artifacts/presets/' + name + (name === 'parts' ? '.tsx' : '.ts')]),
-    ...Object.entries(graphAliases),
-  ].map(([name, path]) => [name, root + path])),
+  platform: 'browser', format: 'cjs', target: 'es2022', jsx: 'automatic', external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/cordis', '@deepseek-ai/dsh-client-ui-primitives'],
+  ...zcodeClientInputs,
   minifySyntax: true, minifyWhitespace: true,
   // Escaped string literals retain dependency text without embedding trailing
   // whitespace/newlines in the generated source's template literals.
   supported: { 'template-literal': false },
   banner: { js: 'window.__ModuleLoader__.load({id:"oh-my-agents-above-all",factory:(require)=>{var module={exports:{}};var exports=module.exports;' },
   footer: { js: 'return module.exports;}});' },
-  plugins: [{ name: 'css-text', setup(builder) { builder.onLoad({ filter: /\.css$/ }, async args => ({ contents: `export default ${JSON.stringify(await readFile(args.path, 'utf8'))}`, loader: 'js' })); } }],
 });
 // esbuild uses these property names only as module initializer labels. Keep
 // private dependency-store locations out of the distributable bundle.
@@ -101,7 +96,7 @@ function normalizeModuleLabels(node) {
     && node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0])) {
     for (const property of node.arguments[0].properties) {
       if (!(ts.isMethodDeclaration(property) || ts.isPropertyAssignment(property)) || !ts.isStringLiteral(property.name)) continue;
-      const label = property.name.text, stable = label.replace(/^.*?\/node_modules\//, 'node_modules/');
+      const label = property.name.text, stable = label.startsWith(cachePrefix) ? label.slice(cachePrefix.length) : label.replace(/^.*?\/node_modules\//, 'node_modules/');
       if (stable !== label) labelEdits.push([property.name.getStart(clientAst), property.name.end, JSON.stringify(stable)]);
     }
   }
@@ -111,3 +106,12 @@ normalizeModuleLabels(clientAst);
 let publicClient = client;
 for (const [start, end, label] of labelEdits.sort((a, b) => b[0] - a[0])) publicClient = publicClient.slice(0, start) + label + publicClient.slice(end);
 await writeFile(clientPath, publicClient);
+
+// Preserve esbuild's original module labels in verified generated files.
+for (const name of ['pi-session-projection', 'zcode-agent-profile-parser', 'zcode-ask-protocol', 'zcode-project-memory',
+  'zcode-run-projection', 'zcode-workflow-compiler', 'zcode-workflow-validate', 'zcode-world-shared']) {
+  const file = root + 'lib/' + name + '.mjs';
+  const source = await readFile(file, 'utf8');
+  const normalized = source.replaceAll('\n// ' + cachePrefix + 'src/presets/', '\n// src/presets/');
+  if (normalized !== source) await writeFile(file, normalized);
+}

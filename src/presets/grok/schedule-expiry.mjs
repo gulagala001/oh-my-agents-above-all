@@ -44,18 +44,20 @@ export function createGrokScheduleExpiry(ctx, { list, expire }) {
     const control = new AbortController();
     controller = control;
     running = Promise.resolve().then(async () => {
+      const generation = notification;
       const due = snapshot().filter(row => row.at <= Date.now() && !attempted.has(row.id));
       for (const row of due) {
-        if (closed || control.signal.aborted) break;
+        // A notification during an earlier await invalidates the remaining
+        // snapshot. In particular, a postponed id must keep its future wake.
+        if (closed || control.signal.aborted || notification !== generation) break;
         if (row.at > Date.now()) continue; // A clock rollback retains its future wake.
-        const before = notification;
         try { await expire(row.id, control.signal); }
         catch (error) { if (!closed) warn(error); }
         // Only an actual later notify permits another attempt, including when a
         // callback resolves but leaves its due record eligible. No busy retry.
         // A rollback while the owner awaited storage must not latch a future
         // deadline. Re-arm that saved deadline rather than require a new event.
-        if (before === notification && row.at <= Date.now()) attempted.add(row.id);
+        if (generation === notification && row.at <= Date.now()) attempted.add(row.id);
       }
     }).catch(error => {
       if (!closed) { listFailed = true; warn(error); }

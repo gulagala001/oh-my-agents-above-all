@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { installedHost, textReply, toolReply, textOf } from './fixtures/installed-host.mjs';
+import { installedHost, nativeComputerUse, textReply, toolReply, textOf } from './fixtures/installed-host.mjs';
 
 // Heavy native installation is deliberate opt-in. Never pack a source checkout
 // or infer installed compatibility from a package's declared peer range.
@@ -18,6 +18,11 @@ const hasMarker = (payload, marker) => payload.messages.some(message => message.
   && (typeof message.content === 'string' ? [message.content] : (message.content ?? []).map(part => part.text ?? '')).some(text => text.trim() === marker));
 const request = (f, marker, after = 0) => f.requests.slice(after).find(payload => payload.tools?.length && hasMarker(payload, marker));
 const headings = payload => system(payload).split('\n').filter(line => /^#{1,3} |^<[\w:-]+>/.test(line));
+function hasGraphGuide(payload) {
+  const messages = JSON.stringify(payload.messages);
+  return messages.includes('CodeGraph is bundled') ||
+    messages.includes('mcp__codegraph__codegraph_explore') && messages.includes('codegraph_index') && messages.includes('.codegraph');
+}
 const standardEvidence = payload => ({ tools: [...names(payload)].sort(), headings: headings(payload) });
 const runtimeSha = '3f501578d2360c58e56a348f1b1b0ee17d6b1fb3db9bb70d78443ed7754b2908';
 const runtimeIntegrity = 'sha512-usYVM30d7kH2Fm3ZPkiE84J8bWAicPsw/3Kh8LjbwvHkBkU3IlEYRQFkTDAf+HSRLLs8h5w/5WHkx/FvNKRZ/g==';
@@ -209,12 +214,17 @@ test('frozen OMD and OMAA preserve standard, guarded opt-in tools, actual CodeGr
       assert.equal(realized.status, 200, JSON.stringify(realized));
       assert.equal(realized.value.omdAvailable, true, JSON.stringify(realized)); assert.equal(realized.value.enhancementActive, false);
       assert(!names(ordinary).has('computer_use')); assert(!names(ordinary).has('codegraph_index'));
-      assert(!system(ordinary).includes('CodeGraph is bundled')); assert(!system(ordinary).includes('TODO_NUDGE'));
+      assert(!hasGraphGuide(ordinary)); assert(!system(ordinary).includes('TODO_NUDGE'));
       const enabledState = await f.api(id, { enhancement: true }); assert.equal(enabledState.status, 200, JSON.stringify(enabledState)); assert.equal(enabledState.value.enhancementActive, true);
       const onMarker = 'COEXIST_ENABLED_' + order, onFrom = f.requests.length;
       await f.prompt(id, onMarker); const on = request(f, onMarker, onFrom); assert(on);
-      for (const name of ['computer_use', 'computer_use_reset', 'codegraph_index']) assert(names(on).has(name), name + ' absent with OMD enhancement');
-      assert(JSON.stringify(on.messages).includes('CodeGraph is bundled'), 'Enabled guide must reach the real provider');
+      // Native CU and its browser enhancement have independent switches.
+      // This isolated host enables neither. The legacy bundle owned its tools.
+      const nativeCU = nativeComputerUse(f.evidence.omdArtifact);
+      for (const name of ['computer_use', 'computer_use_reset']) assert.equal(names(on).has(name), !nativeCU, name + ' provider ownership');
+      assert(names(on).has('codegraph_index'));
+      evidence.nativeCU = nativeCU;
+      assert(hasGraphGuide(on), 'Enabled guide must reach the real provider');
       await writeFile(join(f.workspace, 'example.mjs'), 'export function sum(a,b) { return a+b; }\n');
       await progress('actual-codegraph-index');
       evidence.codegraph = await toolRound(f, id, 'COEXIST_NATIVE_CODEGRAPH_' + order, 'codegraph_index', {}, { timeout: 180000, capture: value => { evidence.codegraph = value; } });
@@ -223,7 +233,8 @@ test('frozen OMD and OMAA preserve standard, guarded opt-in tools, actual CodeGr
       Object.assign(evidence.codegraph, { database, databaseBytes });
       await progress('actual-disabled-tool-guard');
       const disabled = await f.api(id, { enhancement: false }); assert.equal(disabled.status, 200); assert.equal(disabled.value.enhancementActive, false);
-      evidence.guard = await toolRound(f, id, 'COEXIST_DISABLED_GUARD_' + order, 'computer_use', { command: 'snapshot' }, { expectedError: true, advertised: false, capture: value => { evidence.guard = value; } });
+      evidence.guard = await toolRound(f, id, 'COEXIST_DISABLED_GUARD_' + order,
+        nativeCU ? 'codegraph_index' : 'computer_use', nativeCU ? {} : { command: 'snapshot' }, { expectedError: true, advertised: false, capture: value => { evidence.guard = value; } });
       assert.match(evidence.guard.text, /OMD enhancement is disabled/);
       const stock = await f.create('standard'), stockMarker = 'COEXIST_STANDARD_' + order, stockFrom = f.requests.length;
       await f.prompt(stock.sessionId, stockMarker); const stockRequest = request(f, stockMarker, stockFrom); assert(stockRequest);

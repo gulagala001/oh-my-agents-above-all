@@ -17,11 +17,18 @@ try {
   const installed = await realpath(join(profile.dir, 'node_modules', pluginName));
   const manifestPath = join(installed, 'package.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const absentOptionalPeers = [];
   async function inspectNativePeers(owner) {
     const ownerRequire = createRequire(owner.manifestPath), peers = {};
     for (const [name, declaredPeerSpecifier] of Object.entries(owner.manifest.peerDependencies ?? {}).filter(([name]) => name.startsWith('@deepseek-ai/'))) {
       const host = packages.packageOf(name, pathToFileURL(cli).href);
       const plugin = packages.packageOf(name, pathToFileURL(owner.manifestPath).href);
+      // An optional service may be absent in a host generation. A one-sided
+      // resolution is still an identity mismatch and must fail the probe.
+      if (!host && !plugin && owner.manifest.peerDependenciesMeta?.[name]?.optional === true) {
+        absentOptionalPeers.push({ owner: owner.name, name, declaredPeerSpecifier });
+        continue;
+      }
       if (!host || !plugin) throw new Error('Native host routing did not resolve SDK ' + owner.name + ' -> ' + name);
       // The CLI package exports its manifest/bin, with no importable main.
       // This peer constrains the host executable; service peers still resolve
@@ -74,7 +81,7 @@ try {
       nativeHostDetection = { available: true, version, releaseHostPrefix, crossesReleaseHostPrefix: version !== releaseHostPrefix, source: detectionPath, packageVersion: manifest.version };
     }
   }
-  process.stdout.write(JSON.stringify({ path: installed, manifest, sdk, nativeHostDetection, utilityDependencyChains, ordinaryDeclaringPeerSdk, profileDir: await realpath(profile.dir),
+  process.stdout.write(JSON.stringify({ path: installed, manifest, sdk, absentOptionalPeers, nativeHostDetection, utilityDependencyChains, ordinaryDeclaringPeerSdk, profileDir: await realpath(profile.dir),
     profile: JSON.parse(await readFile(join(profile.dir, 'package.json'), 'utf8')),
     linkedRoots: resolution.linkedRoots, resolver: '@deepseek-ai/dsh-app-boot/PluginPackages' }) + '\n');
 } finally { await ctx.fiber.dispose(); }

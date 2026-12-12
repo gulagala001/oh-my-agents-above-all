@@ -1,3 +1,4 @@
+import { ownerRejection } from '../owner-request.mjs';
 import { createHash } from 'node:crypto';
 import { queueFingerprint, queueOrder } from '../shared/grok-queue.mjs';
 import { readJson, sendJson } from './http.mjs';
@@ -78,8 +79,8 @@ export function installPresetQueue(ctx, hub, product) {
   const endpoint = '/omaa-' + product + '/api/queue';
   const queue = createPresetQueue(ctx, hub, product);
   ctx.inject(['webServer', 'connection'], web => {
-    web.effect(() => web.webServer.register({ kind: 'prefix', path: endpoint, async handler(req, res) {
-      const rejected = web.connection.requestRejection(req);
+    web.effect(() => web.webServer.register({ kind: 'prefix', path: endpoint, async handler(req, res, peer) {
+      const rejected = ownerRejection(web.connection, req, peer);
       if (rejected !== undefined) { res.writeHead(rejected); res.end(); return; }
       try {
         const url = new URL(req.url, 'http://localhost');

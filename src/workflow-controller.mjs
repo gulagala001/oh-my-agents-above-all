@@ -1,3 +1,4 @@
+import { toolSchemas } from './host/tool-view.mjs';
 import { interpolate } from '@deepseek-ai/cordis-plugin-loader';
 
 export const name = 'omaa-workflow-controller';
@@ -32,8 +33,8 @@ export async function apply(ctx, config) {
   const controller = { matches: owned, mode: 'native', error: null,
     get transition() {
       const wanted = target();
-      if (deferredTarget && deferredTarget.bridge === bridge && deferredTarget.provider === ctx.subagents.getProvider('omd-workflow')) return { deferred: true, target: 'omd' };
-      if (waiting && same(waiting.target, wanted)) return { target: wanted.mode, agents: liveAgents().filter(agent => agent.status === 'running').length, jobs: activeJobs().length,
+      if (deferredTarget && deferredTarget.bridge === bridge && deferredTarget.provider === ctx.subagents.getProvider(bridge?.omaaWorkflowProvider ?? 'omd-workflow')) return { deferred: true, target: 'omd' };
+      if (waiting && same(waiting.target, wanted)) return { target: wanted.mode, agents: liveAgents().filter(agent => agent.status === 'running').length, jobs: activeJobCount(),
         canDefer: branch?.mode === 'native' && wanted.mode === 'omd' };
       return null;
     },
@@ -62,15 +63,25 @@ export async function apply(ctx, config) {
   });
   const liveAgents = () => ctx.agents.list().filter(owned);
   const target = () => {
-    const provider = ctx.subagents.getProvider('omd-workflow');
+    const provider = ctx.subagents.getProvider(bridge?.omaaWorkflowProvider ?? 'omd-workflow');
     if (typeof bridge?.omaaWorkflowComposition !== 'function' || !provider
       || deferredTarget?.bridge === bridge && deferredTarget?.provider === provider
       || failedTarget?.bridge === bridge && failedTarget?.provider === provider) return { mode: 'native' };
     return { mode: 'omd', bridge, provider };
   };
   const same = (a, b) => a?.mode === b.mode && a?.bridge === b.bridge && a?.provider === b.provider;
-  const activeJobs = () => liveAgents().flatMap(agent => (ctx.get('jobs')?.list(agent.id) ?? []).filter(job => job.kind === 'workflow' && ['running', 'stopping'].includes(job.status)));
-  const busyJobs = () => activeJobs().length > 0;
+  function activeJobCount(firstOnly = false) {
+    const jobs = ctx.get('jobs');
+    if (!jobs?.list) return 0;
+    let count = 0;
+    for (const agent of liveAgents()) for (const job of jobs.list(agent.id) ?? []) {
+      if (job.kind !== 'workflow' || job.status !== 'running' && job.status !== 'stopping') continue;
+      if (firstOnly) return 1;
+      count++;
+    }
+    return count;
+  }
+  const busyJobs = () => activeJobCount(true) > 0;
 
   async function mount(wanted) {
     const rows = wanted.mode === 'omd' ? wanted.bridge.omaaWorkflowComposition().filter(row => !row.disabled) : config.native;
@@ -87,7 +98,7 @@ export async function apply(ctx, config) {
       await owner;
       if (!active) throw Error('工作流组件已停止');
       const engine = owner.ctx.get('workflowEngine');
-      const schemas = ctx.tools.schemas(revision).filter(tool => tool.name === 'workflow');
+      const schemas = toolSchemas(ctx, revision).filter(tool => tool.name === 'workflow');
       if (!engine || schemas.length !== 1 || wanted.mode === 'omd' && !schemas[0].parameters?.properties?.resumeFromRunId) {
         throw new Error('Workflow branch did not become available');
       }
@@ -97,13 +108,27 @@ export async function apply(ctx, config) {
 
   async function waitJobs(signal) {
     if (signal.aborted || !busyJobs()) return;
-    await new Promise(resolve => {
-      const jobs = ctx.get('jobs');
-      const remove = jobs?.events.subscribe({ owners: 'scope' }, check);
-      signal.addEventListener('abort', check, { once: true });
-      function check() { if (signal.aborted || !active || !busyJobs()) { signal.removeEventListener('abort', check); remove?.(); resolve(); } }
-      check();
-    });
+    const events = ctx.get('jobs')?.events;
+    let remove, check, timer;
+    try {
+      await new Promise((resolve, reject) => {
+        check = () => {
+          try {
+            if (signal.aborted || !active || !busyJobs()) resolve();
+            else if (!events?.subscribe) timer = setTimeout(check, 100);
+          } catch (error) { reject(error); }
+        };
+        signal.addEventListener('abort', check, { once: true });
+        remove = events?.subscribe?.({ owners: 'scope' }, check);
+        check();
+      });
+    } finally {
+      // A synchronous first notification may finish the wait before
+      // subscribe returns the disposer. Release only after registration.
+      clearTimeout(timer);
+      signal.removeEventListener('abort', check);
+      remove?.();
+    }
   }
 
   async function replace(wanted) {
@@ -126,7 +151,10 @@ export async function apply(ctx, config) {
       } catch { reserved = false; }
       if (!reserved || busyJobs()) {
         replacing.resolve(); replacing = undefined;
-        gate.resolve(); await Promise.allSettled(holds); continue;
+        gate.resolve(); await Promise.allSettled(holds);
+        // A competing maintenance owner may need a timer or I/O turn to exit.
+        await new Promise(resolve => setImmediate(resolve));
+        continue;
       }
       try {
         controller.mode = 'changing';

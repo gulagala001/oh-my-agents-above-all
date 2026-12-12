@@ -51,7 +51,7 @@ export function createThemeRuntime(ctx, settings, adapterCss, layouts = {}, resp
       if (item.skin.layout) root.dataset.omdLayout = item.skin.layout; else delete root.dataset.omdLayout;
       style = surface.createElement('style'); style.dataset.omaaThemeStyle = item.skin.id;
       setHostStyle(style, tokenCss(item.skin) + '\n' + adapterCss + '\n' + responsiveCss + '\n' + item.css
-        + (item.skin.layout ? '\n' + (layouts[item.skin.layout] || '') : ''));
+        + '\n' + (layouts[item.skin.layout ?? item.skin.id] ?? ''));
       surface.head.append(style);
       // Writing inherited aliases back to --dsw-* would create a CSS cycle.
       disposeTokens = item.skin.inheritsHost ? undefined : ctx.theme.overrideTokens('omaa/theme', hostTokens(item.skin));

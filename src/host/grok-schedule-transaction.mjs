@@ -11,7 +11,7 @@ import { scheduleOriginal, scheduleRecord, sessionScheduleRow } from './native-s
 // Keep both the complete package implementation and the live method identities
 // checked: a different host must be reviewed before this seam can write.
 const binding = JSON.parse(readFileSync(new URL('../presets/grok/source.json', import.meta.url), 'utf8')).schedulerAdapter.transactionCompatibility;
-const { implementationSha256 } = binding;
+const versions = [...binding.reviewedVersions, ...Object.keys(binding.variants ?? {})];
 const methods = Object.fromEntries(Object.keys(binding.methods)
   .map(name => [name, ScheduleService.prototype[name]]));
 let verified;
@@ -24,12 +24,15 @@ export function verifyGrokScheduleImplementation() {
   if (!verified) {
     const require = createRequire(import.meta.url);
     const manifest = JSON.parse(readFileSync(require.resolve('@deepseek-ai/dsh-schedule/package.json'), 'utf8'));
-    if (!binding.reviewedVersions.includes(manifest.version) || hash(readFileSync(require.resolve('@deepseek-ai/dsh-schedule'))) !== implementationSha256
-      || Object.entries(methods).some(([name, method]) => typeof method !== 'function' || hash(Function.prototype.toString.call(method)) !== binding.methods[name]))
-      throw Error('Grok phase-preserving schedule transactions require a reviewed DSH Schedule implementation: ' + binding.reviewedVersions.join(', '));
-    verified = manifest.version;
+    const variant = binding.variants?.[manifest.version];
+    const implementationSha256 = variant?.implementationSha256 ?? binding.implementationSha256;
+    const expected = { ...binding.methods, ...variant?.methods };
+    if (!versions.includes(manifest.version) || hash(readFileSync(require.resolve('@deepseek-ai/dsh-schedule'))) !== implementationSha256
+      || Object.entries(methods).some(([name, method]) => typeof method !== 'function' || hash(Function.prototype.toString.call(method)) !== expected[name]))
+      throw Error('Grok phase-preserving schedule transactions require a reviewed DSH Schedule implementation: ' + versions.join(', '));
+    verified = { version: manifest.version, implementationSha256 };
   }
-  return { version: verified, implementationSha256 };
+  return { ...verified };
 }
 
 export function assertGrokScheduleTransaction(schedule) {
@@ -93,11 +96,12 @@ export async function withGrokScheduleTransaction(schedule, { sessionId, id, exp
 // last-fire anchor. If the proposed next fire is already due, move the anchor
 // to the accepted update time; do not replay missed occurrences.
 export function grokUpdatedTarget(anchorAt, seconds, now = Date.now()) {
-  const anchor = Date.parse(anchorAt), interval = seconds * 1000;
-  if (!Number.isSafeInteger(anchor) || !Number.isSafeInteger(interval) || seconds < 60)
-    throw Error('Invalid Grok schedule anchor or interval.');
+  const anchor = typeof anchorAt === 'string' ? Date.parse(anchorAt) : NaN;
+  if (!Number.isSafeInteger(anchor) || !Number.isSafeInteger(now) || !Number.isSafeInteger(seconds)
+    || seconds < 60 || !Number.isSafeInteger(seconds * 1000)) throw Error('Invalid Grok schedule anchor or interval.');
+  const interval = seconds * 1000;
   const next = (anchor + interval <= now ? now : anchor) + interval;
-  if (!Number.isSafeInteger(next) || !Number.isFinite(new Date(next).getTime()) || !/^\d{4}-/.test(new Date(next).toISOString()))
-    throw Error('Grok schedule target is outside the supported date range.');
-  return new Date(next).toISOString();
+  const date = new Date(next), year = date.getUTCFullYear();
+  if (!Number.isFinite(year) || year < 0 || year > 9999) throw Error('Grok schedule target is outside the supported date range.');
+  return date.toISOString();
 }
