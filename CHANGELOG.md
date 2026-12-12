@@ -1,3 +1,29 @@
+# Oh My Agents Above All 0.18.0 · DSH 0.3.0-rc.1
+
+[中文](#zh-0180) · [English](#en-0180)
+
+<a id="zh-0180"></a>
+
+## 中文
+
+- 更新五个预设的工作流、会话主题和工具入口。
+- 适配 DSH 0.3.0 RC1。旧版 0.2.2 请使用对应的历史发行包。
+
+<a id="en-0180"></a>
+
+## English
+
+- Updated workflows, conversation themes and tool entry points for all five presets.
+- Targets DSH 0.3.0 RC1. For DSH 0.2.2, use the corresponding earlier release.
+
+## 安装 / Installation
+
+DSH **0.3.0-rc.1** · Node.js **^24.22.3 || >=26.13.1**
+
+[固定安装包 / Install package](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.3.0-rc.1.omaa.0.18.0/oh-my-agents-above-all-0.3.0-rc.1.omaa.0.18.0.tgz) · [SHA256SUMS](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.3.0-rc.1.omaa.0.18.0/SHA256SUMS)
+
+---
+
 # Oh My Agents Above All 0.17.19 · DSH 0.2.2-rc.3
 
 [中文](#zh-01719) · [English](#en-01719)

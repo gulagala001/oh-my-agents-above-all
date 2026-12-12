@@ -2,7 +2,7 @@
 
 <h1 align="center">Oh My Agents Above All</h1>
 
-> **The local development build targets DSH 0.3.0 Alpha 1.** Enable presets individually. The development build uses DSH tool registries and session logs. Pi listens to native events and cannot rewrite frozen model requests. The release links and requirements below describe the previous public build.
+> **[DSH 0.3.0 RC1 · 0.18.0](https://github.com/gulagala001/oh-my-agents-above-all/releases/latest)** · Use the RC1 .tgz asset. The installation links below are for DSH 0.2.2. Enable presets individually. The development build uses DSH tool registries and session logs. Pi listens to native events and cannot rewrite frozen model requests.
 
 <p align="center"><strong>Work the way Codex, Grok Build, Cursor, Pi and ZCode do, inside DSH and with your own model.</strong><br>A DeepSeek Harness plugin</p>
 
