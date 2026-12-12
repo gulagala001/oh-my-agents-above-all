@@ -2,7 +2,7 @@
 
 <h1 align="center">Oh My Agents Above All</h1>
 
-> **[DSH 0.3.0 RC1 · 0.18.0](https://github.com/gulagala001/oh-my-agents-above-all/releases/latest)** · Use the RC1 .tgz asset. The installation links below are for DSH 0.2.2. Enable presets individually. The development build uses DSH tool registries and session logs. Pi listens to native events and cannot rewrite frozen model requests.
+> **[DSH 0.3.0 RC1 · 0.18.0](https://github.com/gulagala001/oh-my-agents-above-all/releases/latest)** · For earlier DSH versions, use a [matching release](https://github.com/gulagala001/oh-my-agents-above-all/releases). Enable presets individually. The development build uses DSH tool registries and session logs. Pi listens to native events and cannot rewrite frozen model requests.
 
 <p align="center"><strong>Work the way Codex, Grok Build, Cursor, Pi and ZCode do, inside DSH and with your own model.</strong><br>A DeepSeek Harness plugin</p>
 
@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/gulagala001/oh-my-agents-above-all/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/gulagala001/oh-my-agents-above-all?style=flat-square"></a>
   <a href="https://github.com/gulagala001/oh-my-agents-above-all/releases"><img alt="GitHub total downloads" src="https://img.shields.io/github/downloads/gulagala001/oh-my-agents-above-all/total?style=flat-square&amp;label=GitHub%20downloads&amp;color=0969da"></a>
-  <a href="#readme-install"><img alt="DSH 0.2.2-rc.3" src="https://img.shields.io/badge/DSH-0.2.2--rc.3-0969da?style=flat-square"></a>
+  <a href="#readme-install"><img alt="DSH 0.3.0-rc.1" src="https://img.shields.io/badge/DSH-0.3.0--rc.1-0969da?style=flat-square"></a>
   <a href="https://github.com/gulagala001/oh-my-agents-above-all/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/gulagala001/oh-my-agents-above-all?style=flat-square&amp;color=0969da"></a>
 </p>
 
@@ -23,19 +23,18 @@
 
 ## Quick start
 
-**Requires:** DSH **0.2.2-rc.3 or rc.5** and Node.js **24.9.0+**. OMAA uses the models and keys already configured in DSH.
+**Requires:** DSH **0.3.0-rc.1** and Node.js **24.22.3 (24.x) / ≥26.13.1**. OMAA uses the models and keys already configured in DSH.
 
 ### 1. Install
 
 In DSH, open **Plugins → Add plugin** and paste:
 
-For **rc.5**, copy the [rc.5 package URL](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.5.omaa.0.17.19/oh-my-agents-above-all-0.2.2-rc.5.omaa.0.17.19.tgz) ([rc.5 checksums](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.5.omaa.0.17.19/SHA256SUMS)). For **rc.3**, use the URL below.
 
 ```text
-https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.3.omaa.0.17.19/oh-my-agents-above-all-0.2.2-rc.3.omaa.0.17.19.tgz
+https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.3.0-rc.1.omaa.0.18.0/oh-my-agents-above-all-0.3.0-rc.1.omaa.0.18.0.tgz
 ```
 
-When your current task finishes, fully restart DSH when prompted. Your settings and conversations stay as they were. For command-line installs, upgrades and removal, see the [installation guide](docs/install_EN.md). Checksums: [rc.3 SHA256SUMS](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.2.2-rc.3.omaa.0.17.19/SHA256SUMS).
+When your current task finishes, fully restart DSH when prompted. Your settings and conversations stay as they were. For command-line installs, upgrades and removal, see the [installation guide](docs/install_EN.md). Checksums: [SHA256SUMS](https://github.com/gulagala001/oh-my-agents-above-all/releases/download/v0.3.0-rc.1.omaa.0.18.0/SHA256SUMS).
 
 ### 2. Turn on a preset
 
